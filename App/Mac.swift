@@ -1,0 +1,180 @@
+#if os(macOS)
+import SwiftUI
+import AppKit
+import Carbon.HIToolbox
+
+enum MacWindow {
+    static var main: NSWindow?
+    static func apply(pinned: Bool) { main?.level = pinned ? .floating : .normal }
+    static func show() {
+        NSApp.activate(ignoringOtherApps: true)
+        main?.makeKeyAndOrderFront(nil)
+    }
+}
+
+/// Grabs the main window so it can be pinned on top and reopened.
+struct WindowChrome: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView()
+        DispatchQueue.main.async {
+            guard let w = v.window else { return }
+            MacWindow.main = w
+            w.titlebarAppearsTransparent = true
+            w.isReleasedWhenClosed = false
+            w.setFrameAutosaveName("TasksMain")
+            MacWindow.apply(pinned: UserDefaults.standard.bool(forKey: "pinned"))
+        }
+        return v
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+final class KeyPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+}
+
+/// A small floating add box: the global shortcut, the widget's + and tasks://add all open it.
+@MainActor
+final class QuickAddPanel: NSObject, NSWindowDelegate {
+    static let shared = QuickAddPanel()
+    private var panel: KeyPanel?
+
+    func show() {
+        let p = panel ?? make()
+        let host = NSHostingView(rootView: QuickAddPanelView { [weak self] in self?.hide() })
+        p.contentView = host
+        let size = host.fittingSize
+        if let s = NSScreen.main?.visibleFrame {
+            p.setFrame(NSRect(x: s.midX - size.width / 2, y: s.minY + s.height * 0.68, width: size.width, height: size.height), display: true)
+        }
+        p.makeKeyAndOrderFront(nil)
+    }
+    func hide() { panel?.orderOut(nil) }
+    func windowDidResignKey(_ notification: Notification) { hide() }
+
+    private func make() -> KeyPanel {
+        let p = KeyPanel(contentRect: NSRect(x: 0, y: 0, width: 460, height: 80), styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView], backing: .buffered, defer: false)
+        p.titleVisibility = .hidden
+        p.titlebarAppearsTransparent = true
+        p.isFloatingPanel = true
+        p.level = .floating
+        p.hidesOnDeactivate = false
+        p.isMovableByWindowBackground = true
+        p.isReleasedWhenClosed = false
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { p.standardWindowButton(b)?.isHidden = true }
+        p.delegate = self
+        panel = p
+        return p
+    }
+}
+
+struct QuickAddPanelView: View {
+    let close: () -> Void
+    var body: some View {
+        QuickAddBar(autoFocus: true, onAdded: close)
+            .padding(14)
+            .frame(width: 460)
+            .background(Theme.bg)
+            .ignoresSafeArea()
+            .onExitCommand(perform: close)
+    }
+}
+
+/// Control-Option-Space from anywhere opens quick add.
+enum HotKey {
+    static var action: (() -> Void)?
+    private static var ref: EventHotKeyRef?
+    static func register() {
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+            DispatchQueue.main.async { HotKey.action?() }
+            return noErr
+        }, 1, &spec, nil, nil)
+        let id = EventHotKeyID(signature: OSType(0x54534B53), id: 1)
+        RegisterEventHotKey(UInt32(kVK_Space), UInt32(controlKey | optionKey), id, GetApplicationEventTarget(), 0, &ref)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var timer: Timer?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleURL(_:reply:)), forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+        HotKey.action = { QuickAddPanel.shared.show() }
+        HotKey.register()
+        Task { @MainActor in await Store.shared.start() }
+        // Notice midnight and anything missed while asleep.
+        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
+            Task { @MainActor in if Days.today != Store.shared.today { await Store.shared.reload() } }
+        }
+    }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        Task { @MainActor in Store.shared.scheduleReload() }
+    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    @objc func handleURL(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        let s = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue ?? ""
+        Task { @MainActor in
+            if URL(string: s)?.host == "add" { QuickAddPanel.shared.show() } else { MacWindow.show() }
+        }
+    }
+}
+
+struct MenuBarView: View {
+    @ObservedObject private var store = Store.shared
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        let b = store.board
+        let cap = 14
+        let main = Array(b.main.prefix(cap))
+        let stretch = Array(b.stretch.prefix(max(0, cap - main.count)))
+        let hidden = b.main.count + b.stretch.count - main.count - stretch.count
+        VStack(alignment: .leading, spacing: 6) {
+            QuickAddBar(showHint: true)
+            if !b.leftover.isEmpty {
+                Text("\(b.leftover.count) left over from earlier. Open Tasks to review.")
+                    .font(.system(size: fs(11))).foregroundStyle(Theme.warnInk)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.warnSoft, in: RoundedRectangle(cornerRadius: 7))
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("Today").font(.system(size: fs(13), weight: .bold, design: .rounded)).foregroundStyle(Theme.accent)
+                Text(Days.fmt(b.today, "EEE M/d")).font(.system(size: fs(11))).foregroundStyle(Theme.faint)
+            }
+            .padding(.leading, 6).padding(.top, 2)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(main) { TaskRow(t: $0, plain: true) }
+                if main.isEmpty && stretch.isEmpty {
+                    Text("Nothing for today.").font(.system(size: fs(12))).foregroundStyle(Theme.faint).padding(.leading, 6).padding(.vertical, 3)
+                }
+                if !stretch.isEmpty {
+                    HStack(spacing: 6) {
+                        Text("stretch").font(.system(size: fs(10), weight: .semibold)).foregroundStyle(Theme.faint)
+                        Rectangle().fill(Theme.line).frame(height: 1)
+                    }
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    ForEach(stretch) { TaskRow(t: $0, plain: true) }
+                }
+                if hidden > 0 { Text("+\(hidden) more").font(.system(size: fs(11))).foregroundStyle(Theme.faint).padding(.leading, 6) }
+            }
+            Divider()
+            HStack {
+                Button("Open Tasks") { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
+                Spacer()
+                Text("⌃⌥Space adds from anywhere").font(.system(size: fs(10))).foregroundStyle(Theme.faint)
+                Spacer()
+                Button("Quit") { NSApp.terminate(nil) }
+            }
+            .buttonStyle(.plain).font(.system(size: fs(12), weight: .medium)).foregroundStyle(Theme.accent)
+            .padding(.horizontal, 4)
+        }
+        .padding(10)
+        .frame(width: 330)
+        .background(Theme.bg)
+        .foregroundStyle(Theme.ink)
+    }
+}
+#endif
