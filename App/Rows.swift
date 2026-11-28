@@ -69,7 +69,14 @@ struct TaskRow: View {
             chips(labels)
             if !t.done || !plain {
                 Menu { TaskMenu(t: t) } label: {
-                    Image(systemName: "ellipsis").font(.system(size: fs(12), weight: .semibold)).foregroundStyle(Theme.muted).frame(width: 18, height: 16).contentShape(Rectangle())
+                    Image(systemName: "ellipsis").font(.system(size: fs(12), weight: .semibold)).foregroundStyle(Theme.muted)
+                        #if os(macOS)
+                        .frame(width: 18, height: 16)
+                        #else
+                        .frame(width: 46, height: 34)   // a full fingertip target…
+                        .padding(.vertical, -5)          // …that doesn't make the row taller
+                        #endif
+                        .contentShape(Rectangle())
                 }
                 .bareMenu()
                 #if os(macOS)
@@ -78,9 +85,13 @@ struct TaskRow: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+        #if os(macOS)
         .padding(.vertical, 4)
-        .padding(.leading, indent ? 26 : 6)
         .padding(.trailing, 6)
+        #else
+        .padding(.vertical, 5.5)   // a touch more room between rows than on the Mac
+        #endif
+        .padding(.leading, indent ? 26 : 6)
         .background(selected ? Theme.accentSoft : (hover ? Theme.line.opacity(0.35) : Color.clear), in: RoundedRectangle(cornerRadius: 7))
         .contentShape(Rectangle())
         .onHover { hover = $0 }
@@ -88,7 +99,10 @@ struct TaskRow: View {
             guard !plain, !t.done else { return }
             if ui.sel == t.id { ui.renaming = t.id } else { ui.renaming = nil; ui.sel = t.id }
         }
+        #if os(macOS)
+        // On iPhone a long press is for dragging; the … button opens the menu there.
         .contextMenu { TaskMenu(t: t) }
+        #endif
 
         if plain || t.done || indent {
             core
@@ -230,7 +244,7 @@ struct SubtaskField: View {
             .textFieldStyle(.plain)
             .font(.system(size: fs(13)))
             .focused($focused)
-            .padding(.leading, 52).padding(.vertical, 4)
+            .padding(.leading, 52).padding(.vertical, fs(4))
             .onAppear { focused = true }
             .onSubmit {
                 let v = text.trimmingCharacters(in: .whitespaces)

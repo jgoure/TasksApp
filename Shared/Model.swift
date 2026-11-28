@@ -207,7 +207,7 @@ func fs(_ s: CGFloat) -> CGFloat {
     #if os(macOS)
     return s
     #else
-    return (s * 1.22).rounded()
+    return (s * 1.27).rounded()
     #endif
 }
 

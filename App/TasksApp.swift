@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct TasksApp: App {
+    init() { TasksShortcuts.updateAppShortcutParameters() }
     #if os(macOS)
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     #endif

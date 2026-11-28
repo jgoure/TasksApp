@@ -28,3 +28,14 @@ A reminder with no date and no `/list` shows under Today.
 
 The Reminders connector in `~/Library/Application Support/Tasks Reminders/` reads and writes the same list,
 including labels, stretch and undated lists.
+
+## Siri
+
+Phrases must include the app name ("Tasks"); Apple requires it for any app that isn't Reminders.
+
+- Add: "Add a task in Tasks" → Siri asks "What's the task?" → "Email Victoria on Friday".
+  The answer understands days ("tomorrow", "on Friday", "November 20th", "every Sunday"),
+  lists ("to my Owe list") and "as a stretch" (`SpokenParser` in `Shared/Parser.swift`).
+- Shortcuts with the choice in the phrase: "Add a task for tomorrow in Tasks", "Add to my Owe list in Tasks",
+  "Add a stretch task in Tasks".
+- Today: "What do I have to do today in Tasks", "What's on my Tasks today", "Read my Tasks".
