@@ -1,0 +1,12 @@
+# Xcode build output (./build.sh, ./install.sh and the iPhone builds)
+build/
+build-ios/
+build-device/
+DerivedData/
+
+# Xcode per-user state
+xcuserdata/
+*.xcuserstate
+
+# macOS
+.DS_Store
