@@ -30,6 +30,7 @@ struct TaskRow: View {
     @ObservedObject private var store = Store.shared
     @ObservedObject private var ui = UIState.shared
     @State private var hover = false
+    @State private var dropTargeted = false
     @State private var draft = ""
     @FocusState private var editing: Bool
 
@@ -107,11 +108,18 @@ struct TaskRow: View {
         if plain || t.done || indent {
             core
         } else if droppable {
-            core.draggable(t.id).dropDestination(for: String.self) { ids, _ in
-                guard let id = ids.first, id != t.id else { return false }
-                store.move(id, to: store.place(of: t), before: t.id)
-                return true
+            // The gap opens above this row: a drop here lands before it.
+            VStack(spacing: 0) {
+                DropSlot(open: dropTargeted)
+                core.draggable(t.id)
             }
+            .contentShape(Rectangle())
+            .dropDestination(for: String.self) { ids, _ in
+                dropTargeted = false
+                guard let id = ids.first, id != t.id else { return false }
+                withAnimation(DropSlot.motion) { store.move(id, to: store.place(of: t), before: t.id) }
+                return true
+            } isTargeted: { dropTargeted = $0 }
         } else {
             core.draggable(t.id)
         }
@@ -276,5 +284,29 @@ struct ToastView: View {
         .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
         .foregroundStyle(Theme.ink)
         .padding(.horizontal, 12).padding(.bottom, 12)
+    }
+}
+
+/// An empty, row-sized gap that opens where a dragged task will land; the rows around it slide apart.
+struct DropSlot: View {
+    let open: Bool
+    static let motion = Animation.spring(response: 0.28, dampingFraction: 0.82)
+    #if os(macOS)
+    private var height: CGFloat { fs(26) }
+    #else
+    private var height: CGFloat { fs(33) }
+    #endif
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 7)
+            .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+            .foregroundStyle(Theme.accent.opacity(0.55))
+            .background(Theme.accentSoft.opacity(0.6), in: RoundedRectangle(cornerRadius: 7))
+            .padding(.vertical, 2)
+            .frame(height: open ? height : 0)
+            .opacity(open ? 1 : 0)
+            .clipped()
+            .animation(DropSlot.motion, value: open)
+            .allowsHitTesting(false)
     }
 }

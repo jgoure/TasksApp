@@ -18,6 +18,8 @@ struct SectionBox<Content: View>: View {
             }
             .padding(.horizontal, 9).padding(.top, 3).padding(.bottom, 1)
             content
+            // Dropped on the section itself (not a row): it goes to the end.
+            if drop != nil { DropSlot(open: targeted) }
         }
         .padding(.vertical, 3)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -26,7 +28,8 @@ struct SectionBox<Content: View>: View {
         if let drop {
             box.dropDestination(for: String.self) { ids, _ in
                 guard let id = ids.first else { return false }
-                Store.shared.move(id, to: drop)
+                targeted = false
+                withAnimation(DropSlot.motion) { Store.shared.move(id, to: drop) }
                 return true
             } isTargeted: { targeted = $0 }
         } else {
@@ -167,6 +170,7 @@ struct MainView: View {
             }
             .padding(.horizontal, 9).padding(.vertical, 2)
             rows(board.stretch, board)
+            DropSlot(open: stretchTargeted)
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -174,7 +178,8 @@ struct MainView: View {
         .contentShape(Rectangle())
         .dropDestination(for: String.self) { ids, _ in
             guard let id = ids.first else { return false }
-            store.move(id, to: .date(board.today, stretch: true))
+            stretchTargeted = false
+            withAnimation(DropSlot.motion) { store.move(id, to: .date(board.today, stretch: true)) }
             return true
         } isTargeted: { stretchTargeted = $0 }
     }
