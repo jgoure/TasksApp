@@ -10,3 +10,6 @@ xcuserdata/
 
 # macOS
 .DS_Store
+
+# Local iPhone device ID for install-iphone.sh
+.iphone-id

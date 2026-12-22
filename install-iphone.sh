@@ -2,8 +2,14 @@
 # Builds the iPhone app, installs it on Jerry's iPhone and launches it.
 # The phone must be unlocked and either plugged in or on the same Wi-Fi (paired with this Mac).
 # Usage: ./install-iphone.sh [Debug|Release]
+# The device ID comes from $IPHONE_ID, or else from .iphone-id (git-ignored) next to this script.
+# Find it with: xcrun devicectl list devices
 cd "$(dirname "$0")"
-DEVICE="${IPHONE_ID:-YOUR-IPHONE-ID}"
+DEVICE="${IPHONE_ID:-$(cat .iphone-id 2>/dev/null | tr -d '[:space:]')}"
+if [ -z "$DEVICE" ]; then
+  echo "No iPhone ID. Set IPHONE_ID or put the ID from 'xcrun devicectl list devices' in .iphone-id."
+  exit 1
+fi
 CONFIG="${1:-Release}"
 
 line=$(xcrun devicectl list devices 2>/dev/null | grep "$DEVICE")
