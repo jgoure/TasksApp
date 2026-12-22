@@ -193,6 +193,14 @@ final class Store: ObservableObject {
         await reload()
     }
 
+    /// Asks the system to fetch from iCloud. The Mac can sit on changes made on another device until
+    /// something asks. Anything that arrives triggers the store-changed notification and a reload.
+    func pull() {
+        guard access == .granted else { return }
+        ek.refreshSourcesIfNecessary()
+        scheduleReload()
+    }
+
     func scheduleReload() {
         reloadWork?.cancel()
         reloadWork = Task { [weak self] in

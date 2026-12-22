@@ -104,13 +104,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotKey.action = { QuickAddPanel.shared.show() }
         HotKey.register()
         Task { @MainActor in await Store.shared.start() }
-        // Notice midnight and anything missed while asleep.
+        // Fetch from iCloud once a minute, and notice midnight and anything missed while asleep.
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
-            Task { @MainActor in if Days.today != Store.shared.today { await Store.shared.reload() } }
+            Task { @MainActor in Store.shared.pull() }
         }
     }
     func applicationDidBecomeActive(_ notification: Notification) {
-        Task { @MainActor in Store.shared.scheduleReload() }
+        Task { @MainActor in Store.shared.pull() }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
@@ -175,6 +175,7 @@ struct MenuBarView: View {
         .frame(width: 330)
         .background(Theme.bg)
         .foregroundStyle(Theme.ink)
+        .onAppear { store.pull() }
     }
 }
 #endif

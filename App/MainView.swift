@@ -42,9 +42,7 @@ struct MainView: View {
     @ObservedObject private var store = Store.shared
     @ObservedObject private var ui = UIState.shared
     @State private var showLabels = false
-    @State private var showEarlier = false
-    @State private var searching = false
-    @State private var query = ""
+    @State private var showHistory = false
     @State private var stretchTargeted = false
     @FocusState private var listFocused: Bool
     #if os(macOS)
@@ -97,6 +95,7 @@ struct MainView: View {
         .onChange(of: ui.sel) { _, s in if s != nil && ui.renaming == nil { listFocused = true } }
         .onChange(of: ui.renaming) { _, r in if r == nil && ui.sel != nil { listFocused = true } }
         .sheet(isPresented: $showLabels) { LabelsView() }
+        .sheet(isPresented: $showHistory) { HistoryView() }
         .sheet(isPresented: Binding(get: { ui.datePick != nil }, set: { if !$0 { ui.datePick = nil } })) {
             if let id = ui.datePick { DateSheet(id: id) }
         }
@@ -233,45 +232,15 @@ struct MainView: View {
 
     @ViewBuilder private func history(_ board: Board) -> some View {
         let dd = board.doneDays
-        if searching {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").font(.system(size: fs(11))).foregroundStyle(Theme.faint)
-                    TextField("Search everything you've finished", text: $query).textFieldStyle(.plain).font(.system(size: fs(12)))
-                    Button("Close") { searching = false; query = "" }.buttonStyle(.plain).font(.system(size: fs(11))).foregroundStyle(Theme.accent)
-                }
-                .padding(.horizontal, 9).padding(.vertical, 5)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
-                let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-                if !q.isEmpty {
-                    let hits = store.done.filter { $0.title.lowercased().contains(q) }.sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
-                    if hits.isEmpty { Text("Nothing finished matches.").font(.system(size: fs(12))).foregroundStyle(Theme.faint).padding(.leading, 9) }
-                    ForEach(hits.prefix(100)) { t in
-                        HStack(spacing: 0) {
-                            TaskRow(t: t)
-                            Text(t.doneDay.map { Days.fmt($0, "MMM d") } ?? "").font(.system(size: fs(11))).foregroundStyle(Theme.faint).padding(.trailing, 8)
-                        }
-                    }
-                }
+        ForEach(dd.suffix(1), id: \.day) { d in
+            SectionBox(title: Days.rel(d.day, today: board.today), sub: "\(d.items.count) done", dim: true) {
+                ForEach(d.items) { t in TaskRow(t: t) }
             }
-            .padding(.horizontal, 3)
-        } else {
-            let visible = showEarlier ? dd : Array(dd.suffix(1))
-            ForEach(visible, id: \.day) { d in
-                SectionBox(title: Days.rel(d.day, today: board.today), sub: "\(d.items.count) done", dim: true) {
-                    ForEach(d.items) { t in TaskRow(t: t) }
-                }
-            }
-            HStack(spacing: 6) {
-                if dd.count > 1 {
-                    Button(showEarlier ? "Hide earlier days" : "Show \(dd.count - 1) earlier day\(dd.count - 1 == 1 ? "" : "s")") { showEarlier.toggle() }
-                    Text("·").foregroundStyle(Theme.faint)
-                }
-                Button("Search history") { searching = true }
-            }
+        }
+        // Earlier days and search both live on the History screen.
+        Button(dd.count > 1 ? "Earlier days" : "Search history") { showHistory = true }
             .buttonStyle(.plain).font(.system(size: fs(11))).foregroundStyle(Theme.muted)
             .padding(.leading, 9)
-        }
     }
 
     // MARK: Keyboard
