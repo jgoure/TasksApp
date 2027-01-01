@@ -15,8 +15,6 @@ final class UIState: ObservableObject {
     /// Open tasks top to bottom on the page showing, for the keyboard and for picking the next selection.
     var order: [String] = []
     @Published var sel: String? = nil
-    /// The row under the pointer (Mac), for Force Click. Not published: hovering shouldn't redraw the list.
-    var hoverRow: String? = nil
     /// Extra tasks picked with Command- or Shift-click (Mac), dragged together with `sel`.
     @Published var selected: Set<String> = []
     var allSelected: Set<String> { selected.union(sel.map { [$0] } ?? []) }
@@ -218,12 +216,7 @@ struct TaskRow: View {
         .padding(.leading, indent ? 30 : 8)
         .background(selected || renaming ? Theme.accentSoft : (hover ? Theme.line.opacity(0.35) : Color.clear), in: RoundedRectangle(cornerRadius: 7))
         .contentShape(Rectangle())
-        .onHover { on in
-            hover = on
-            // For Force Click: the row under the pointer (see ForceClick in Mac.swift).
-            guard !plain else { return }
-            if on { ui.hoverRow = t.id } else if ui.hoverRow == t.id { ui.hoverRow = nil }
-        }
+        .onHover { hover = $0 }
         .onTapGesture {
             guard !plain, !renaming else { return }
             #if os(iOS)
