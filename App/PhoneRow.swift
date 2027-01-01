@@ -157,6 +157,15 @@ struct PhoneRow<Content: View>: UIViewRepresentable {
             if hypot(p.x - start.x, p.y - start.y) > 10 { moved = true }
         }
 
+        /// Letting go in place after the lift never starts a drag session: UIKit just plays the lift backwards,
+        /// so the animation ends at `.start`. (A real drag ends it at `.end`.) That is the hold that opens the menu.
+        func dragInteraction(_ interaction: UIDragInteraction, willAnimateLiftWith animator: any UIDragAnimating, session: any UIDragSession) {
+            animator.addCompletion { [weak self] pos in
+                if pos == .start { self?.heldInPlace() }
+            }
+        }
+
+
         func dragInteraction(_ interaction: UIDragInteraction, previewForLifting item: UIDragItem, session: any UIDragSession) -> UITargetedDragPreview? {
             guard let box else { return nil }
             let p = UIDragPreviewParameters()
@@ -165,7 +174,7 @@ struct PhoneRow<Content: View>: UIViewRepresentable {
             return UITargetedDragPreview(view: box, parameters: p)
         }
 
-        /// Letting go in place after the lift, with no drag session ever started, ends here: the row animates back.
+        /// A fallback in case a future iOS reports the in-place release as a cancel instead. (`menuDue` keeps it to one menu.)
         func dragInteraction(_ interaction: UIDragInteraction, item: UIDragItem, willAnimateCancelWith animator: any UIDragAnimating) {
             animator.addCompletion { [weak self] _ in self?.heldInPlace() }
         }
