@@ -1,8 +1,17 @@
 import SwiftUI
+#if os(iOS)
+import TipKit
+#endif
 
 @main
 struct TasksApp: App {
-    init() { TasksShortcuts.updateAppShortcutParameters() }
+    init() {
+        TasksShortcuts.updateAppShortcutParameters()
+        Store.titlesChanged = { TasksShortcuts.updateAppShortcutParameters() }
+        #if os(iOS)
+        try? Tips.configure([.displayFrequency(.weekly)])
+        #endif
+    }
     #if os(macOS)
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     #endif

@@ -5,14 +5,31 @@ import SwiftUI
 
 // MARK: - Choices Siri can fill straight from the spoken phrase
 
-enum ListChoice: String, AppEnum {
-    case owe, blockers, someday
+/// An undated list, read from the app's settings so new lists work in Siri without an update.
+/// (Replaces the fixed Owe / Blockers / Someday enum. Saved shortcuts that used it must pick the list again.)
+struct ListEntity: AppEntity {
+    var id: String
+    var name: String
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "List"
-    static var caseDisplayRepresentations: [ListChoice: DisplayRepresentation] = [
-        .owe: DisplayRepresentation(title: "Owe", synonyms: ["owe list", "owed", "owes", "things I owe"]),
-        .blockers: DisplayRepresentation(title: "Blockers", synonyms: ["blocker", "blockers list", "blocked"]),
-        .someday: DisplayRepresentation(title: "Someday", synonyms: ["some day", "someday list", "later list"]),
-    ]
+    static var defaultQuery = ListQuery()
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(name)", synonyms: ["\(name) list", "my \(name) list"])
+    }
+}
+
+struct ListQuery: EntityStringQuery {
+    func all() async -> [ListEntity] {
+        guard RK.hasAccess() else { return AppSettings.default.lists.map { ListEntity(id: $0.id, name: $0.name) } }
+        let ek = EKEventStore()
+        guard let cal = RK.calendar(ek, create: false) else { return [] }
+        return await Light.settings(ek, cal).lists.map { ListEntity(id: $0.id, name: $0.name) }
+    }
+    func entities(for identifiers: [String]) async throws -> [ListEntity] { await all().filter { identifiers.contains($0.id) } }
+    func entities(matching string: String) async throws -> [ListEntity] {
+        let s = string.lowercased()
+        return await all().filter { $0.name.lowercased().contains(s) || s.contains($0.name.lowercased()) }
+    }
+    func suggestedEntities() async throws -> [ListEntity] { await all() }
 }
 
 enum DayChoice: String, AppEnum {
@@ -41,7 +58,7 @@ enum TaskAdder {
     struct Result { var title: String; var summary: String }
 
     /// Parses what was said, applies any choice Siri already filled in, and saves the reminder.
-    static func add(_ text: String, list: ListChoice?, when: DayChoice?, stretch: Bool) async throws -> Result? {
+    static func add(_ text: String, list: ListEntity?, when: DayChoice?, stretch: Bool) async throws -> Result? {
         guard RK.hasAccess() else { throw TasksIntentError.noAccess }
         let ek = EKEventStore()
         guard let cal = RK.calendar(ek, create: true) else { throw TasksIntentError.noList }
@@ -50,7 +67,7 @@ enum TaskAdder {
         var p = SpokenParser.parse(text, settings: settings, today: today)
         guard !p.title.isEmpty else { return nil }
         if let when { p.date = when.day(from: today); p.list = nil }
-        if let list { p.list = list.rawValue; p.date = nil; p.stretch = false; p.repeatUnit = nil }
+        if let list { p.list = list.id; p.date = nil; p.stretch = false; p.repeatUnit = nil }
         if stretch { p.date = today; p.list = nil; p.stretch = true }
         if p.date != today { p.stretch = false }
         var t = TaskItem(id: "", title: p.title)
@@ -69,11 +86,13 @@ enum TaskAdder {
 }
 
 enum TasksIntentError: Error, CustomLocalizedStringResourceConvertible {
-    case noAccess, noList
+    case noAccess, noList, notFound, couldNotSave
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .noAccess: return "Open Tasks once first so it can use Reminders."
         case .noList: return "I couldn't find the Tasks list in Reminders."
+        case .notFound: return "I couldn't find that task. It may already be done or deleted."
+        case .couldNotSave: return "Reminders didn't save that change. Try again in a moment."
         }
     }
 }
@@ -86,12 +105,12 @@ struct AddTaskIntent: AppIntent {
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "Task", requestValueDialog: "What's the task?") var text: String
-    @Parameter(title: "List") var list: ListChoice?
+    @Parameter(title: "List") var list: ListEntity?
     @Parameter(title: "Day") var when: DayChoice?
     @Parameter(title: "Stretch", default: false) var stretch: Bool
 
     init() {}
-    init(list: ListChoice? = nil, when: DayChoice? = nil, stretch: Bool = false) {
+    init(list: ListEntity? = nil, when: DayChoice? = nil, stretch: Bool = false) {
         self.list = list; self.when = when; self.stretch = stretch
     }
 
@@ -189,7 +208,9 @@ struct TodaySnippet: View {
     private func row(_ t: TaskItem, tint: Color) -> some View {
         HStack(spacing: 8) {
             Capsule().fill(t.meta.labels.first.map { Palette.color(settings.label($0).color) } ?? Color.clear).frame(width: 3, height: 16)
-            Image(systemName: "circle").foregroundStyle(.secondary)
+            Button(intent: CompleteTaskIntent(id: t.id)) { Image(systemName: "circle").foregroundStyle(.secondary) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Mark \(t.title) done")
             Text(t.title).foregroundStyle(tint).lineLimit(2)
             Spacer(minLength: 0)
             if let d = t.due, d < board.today { Text(Days.rel(d, today: board.today)).font(.caption).foregroundStyle(Theme.warnInk) }
@@ -225,6 +246,22 @@ struct TasksShortcuts: AppShortcutsProvider {
             "New stretch task in \(.applicationName)",
         ], shortTitle: "Add a Stretch Task", systemImageName: "sparkles")
 
+        AppShortcut(intent: FinishTaskIntent(), phrases: [
+            "Finish \(\.$task) in \(.applicationName)",
+            "Finish a task in \(.applicationName)",
+            "I finished \(\.$task) in \(.applicationName)",
+            "Mark \(\.$task) done in \(.applicationName)",
+            "Check off \(\.$task) in \(.applicationName)",
+            "Check off a task in \(.applicationName)",
+        ], shortTitle: "Finish a Task", systemImageName: "checkmark.circle")
+
+        AppShortcut(intent: MoveTaskIntent(), phrases: [
+            "Move \(\.$task) in \(.applicationName)",
+            "Move a task in \(.applicationName)",
+            "Reschedule \(\.$task) in \(.applicationName)",
+            "Push \(\.$task) in \(.applicationName)",
+        ], shortTitle: "Move a Task", systemImageName: "calendar")
+
         AppShortcut(intent: TodayTasksIntent(), phrases: [
             "What do I have to do today in \(.applicationName)",
             "What's on my \(.applicationName) today",
@@ -236,5 +273,216 @@ struct TasksShortcuts: AppShortcutsProvider {
             "Today in \(.applicationName)",
             "What's left in \(.applicationName)",
         ], shortTitle: "Today's Tasks", systemImageName: "checklist")
+    }
+}
+
+// MARK: - Tasks by name: finish and move
+
+/// An open task, for "Finish [task]" and "Move [task]". Siri learns the titles from `suggestedEntities`,
+/// refreshed with `updateAppShortcutParameters()` whenever the tasks change.
+struct TaskEntity: AppEntity {
+    var id: String
+    var title: String
+    var when: String
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Task"
+    static var defaultQuery = TaskQuery()
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(title)", subtitle: "\(when)")
+    }
+}
+
+struct TaskQuery: EntityStringQuery {
+    /// Open top-level tasks: left over and today first, then the rest of the week, later, and the lists.
+    func open() async -> [TaskEntity] {
+        let s = await Light.load()
+        let today = Days.today
+        let b = Board(open: s.open, done: [], settings: s.settings, today: today)
+        func e(_ t: TaskItem) -> TaskEntity {
+            let when: String
+            if let d = Board.effectiveDay(t, today: today) { when = Days.rel(d, today: today) }
+            else { when = s.settings.lists.first { $0.id == t.meta.list }?.name ?? "No date" }
+            return TaskEntity(id: t.id, title: t.title, when: when)
+        }
+        let ordered = b.leftover + b.main + b.stretch + b.days.flatMap(\.items) + b.later.flatMap(\.items) + b.lists.flatMap(\.items)
+        return ordered.map(e)
+    }
+    func entities(for identifiers: [String]) async throws -> [TaskEntity] {
+        await open().filter { identifiers.contains($0.id) }
+    }
+    /// Best matches first: the whole title, then the start of it, then any word of it.
+    func entities(matching string: String) async throws -> [TaskEntity] {
+        let s = string.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        guard !s.isEmpty else { return try await suggestedEntities() }
+        let all = await open()
+        func score(_ t: TaskEntity) -> Int {
+            let x = t.title.lowercased()
+            if x == s { return 0 }
+            if x.hasPrefix(s) { return 1 }
+            if x.contains(s) { return 2 }
+            let words = Set(s.split(separator: " ").map(String.init))
+            return words.contains(where: { $0.count > 2 && x.contains($0) }) ? 3 : 9
+        }
+        return all.map { ($0, score($0)) }.filter { $0.1 < 9 }.sorted { $0.1 < $1.1 }.map(\.0)
+    }
+    func suggestedEntities() async throws -> [TaskEntity] { Array(await open().prefix(40)) }
+}
+
+/// A task's place before a change, so a result card's Undo can put it back.
+struct Prior: Codable {
+    var due: String?
+    var hour: Int?
+    var minute: Int?
+    var list: String?
+    var stretch: Bool
+    var slips: Int
+    var order: Int?
+    init(_ t: TaskItem) {
+        due = t.due; hour = t.hour; minute = t.minute; list = t.meta.list
+        stretch = t.meta.stretch; slips = t.meta.slips; order = t.meta.order
+    }
+    func apply(to t: inout TaskItem) {
+        t.due = due; t.hour = hour; t.minute = minute; t.meta.list = list
+        t.meta.stretch = stretch; t.meta.slips = slips; t.meta.order = order
+    }
+    var json: String { (try? String(data: JSONEncoder().encode(self), encoding: .utf8)) ?? "{}" }
+    static func from(_ s: String) -> Prior? { try? JSONDecoder().decode(Prior.self, from: Data(s.utf8)) }
+}
+
+enum TaskWriter {
+    static func reminder(_ id: String) throws -> (EKEventStore, EKReminder) {
+        guard RK.hasAccess() else { throw TasksIntentError.noAccess }
+        let ek = EKEventStore()
+        guard let r = ek.calendarItem(withIdentifier: id) as? EKReminder else { throw TasksIntentError.notFound }
+        return (ek, r)
+    }
+    static func changed() {
+        WidgetCenter.shared.reloadAllTimelines()
+        TasksShortcuts.updateAppShortcutParameters()
+    }
+}
+
+/// "Finish [task] in Tasks". Same result as ticking it in the app: a repeating task logs a finished copy and moves on.
+struct FinishTaskIntent: AppIntent {
+    static var title: LocalizedStringResource = "Finish a Task"
+    static var description = IntentDescription("Marks an open task as done.")
+    static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "Task", requestValueDialog: "Which task?") var task: TaskEntity
+
+    init() {}
+    init(task: TaskEntity) { self.task = task }
+
+    static var parameterSummary: some ParameterSummary { Summary("Finish \(\.$task)") }
+
+    func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
+        let (ek, r) = try TaskWriter.reminder(task.id)
+        let before = RK.item(r)
+        guard !r.isCompleted else {
+            return .result(dialog: "\(before.title) is already done.", view: ResultCard(title: before.title, line: "Already done", undo: nil as UndoFinishIntent?))
+        }
+        let today = Days.today
+        let copy: String?
+        do { copy = try RK.complete(r, on: nil, ek: ek, today: today) } catch { throw TasksIntentError.couldNotSave }
+        TaskWriter.changed()
+        let after = RK.item(r)
+        let undo = UndoFinishIntent(id: before.id, copyID: copy ?? "", prior: Prior(before).json)
+        if copy != nil, let next = after.due {
+            let when = Days.rel(next, today: today)
+            return .result(dialog: "Done. It's back \(when == "Today" || when == "Tomorrow" ? when.lowercased() : "on " + when).",
+                           view: ResultCard(title: before.title, line: "Done · next " + when, undo: undo))
+        }
+        return .result(dialog: "Done: \(before.title).", view: ResultCard(title: before.title, line: "Done", undo: undo))
+    }
+}
+
+/// "Move [task] in Tasks" → "To which day?" → "Friday". Follows the app's rules: slips count, stretch only for today.
+struct MoveTaskIntent: AppIntent {
+    static var title: LocalizedStringResource = "Move a Task"
+    static var description = IntentDescription("Moves an open task to another day.")
+    static var openAppWhenRun: Bool = false
+
+    @Parameter(title: "Task", requestValueDialog: "Which task?") var task: TaskEntity
+    @Parameter(title: "Day", requestValueDialog: "To which day?") var day: DayChoice
+
+    static var parameterSummary: some ParameterSummary { Summary("Move \(\.$task) to \(\.$day)") }
+
+    func perform() async throws -> some IntentResult & ProvidesDialog & ShowsSnippetView {
+        let (ek, r) = try TaskWriter.reminder(task.id)
+        let before = RK.item(r)
+        guard !r.isCompleted else { throw TasksIntentError.notFound }
+        let today = Days.today
+        let d = day.day(from: today)
+        let after = Rules.moved(before, to: .date(d, stretch: false), today: today)
+        RK.write(after, to: r)
+        do { try ek.save(r, commit: true) } catch { throw TasksIntentError.couldNotSave }
+        TaskWriter.changed()
+        let when = Days.rel(d, today: today)
+        let spoken = when == "Today" || when == "Tomorrow" ? when.lowercased() : "to " + Days.fmt(d, "EEEE")
+        let undo = UndoChangeIntent(id: before.id, prior: Prior(before).json)
+        return .result(dialog: "Moved \(spoken).", view: ResultCard(title: before.title, line: "Moved to " + when, undo: undo))
+    }
+}
+
+/// Undo on a Finish card: un-ticks the task, or for a repeating one removes the finished copy and moves it back.
+struct UndoFinishIntent: AppIntent {
+    static var title: LocalizedStringResource = "Undo Finish"
+    static var isDiscoverable: Bool = false
+    @Parameter(title: "Task ID") var id: String
+    @Parameter(title: "Copy ID") var copyID: String
+    @Parameter(title: "Before") var prior: String
+    init() {}
+    init(id: String, copyID: String, prior: String) { self.id = id; self.copyID = copyID; self.prior = prior }
+    func perform() async throws -> some IntentResult {
+        let (ek, r) = try TaskWriter.reminder(id)
+        if !copyID.isEmpty, let c = ek.calendarItem(withIdentifier: copyID) as? EKReminder { try? ek.remove(c, commit: false) }
+        var t = RK.item(r)
+        t.done = false
+        t.completedAt = nil
+        Prior.from(prior)?.apply(to: &t)
+        RK.write(t, to: r)
+        try ek.save(r, commit: false)
+        try ek.commit()
+        TaskWriter.changed()
+        return .result()
+    }
+}
+
+/// Undo on a Move card: puts the task back where it was.
+struct UndoChangeIntent: AppIntent {
+    static var title: LocalizedStringResource = "Undo Change"
+    static var isDiscoverable: Bool = false
+    @Parameter(title: "Task ID") var id: String
+    @Parameter(title: "Before") var prior: String
+    init() {}
+    init(id: String, prior: String) { self.id = id; self.prior = prior }
+    func perform() async throws -> some IntentResult {
+        let (ek, r) = try TaskWriter.reminder(id)
+        var t = RK.item(r)
+        Prior.from(prior)?.apply(to: &t)
+        RK.write(t, to: r)
+        try ek.save(r, commit: true)
+        TaskWriter.changed()
+        return .result()
+    }
+}
+
+/// The card after a change: what happened, and Undo.
+struct ResultCard<U: AppIntent>: View {
+    let title: String
+    let line: String
+    let undo: U?
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(Theme.accent)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline).lineLimit(2)
+                Text(line).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            if let undo {
+                Button(intent: undo) { Text("Undo") }.buttonStyle(.bordered)
+            }
+        }
+        .padding()
     }
 }

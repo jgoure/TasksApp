@@ -1,6 +1,7 @@
 #if os(iOS)
 import SwiftUI
 import UIKit
+import TipKit
 
 /// iPhone: tabs for the week, the undated lists and labels, what's done, and search.
 struct PhoneShell: View {
@@ -13,7 +14,12 @@ struct PhoneShell: View {
         TabView(selection: $tab) {
             Tab("Week", systemImage: "calendar", value: PhoneTab.week) {
                 NavigationStack {
-                    page { WeekView(showLists: false, showAddBar: false) }
+                    page {
+                        VStack(spacing: 0) {
+                            TipView(SiriTip()).padding(.horizontal, 12).padding(.top, 6)
+                            WeekView(showLists: false, showAddBar: false)
+                        }
+                    }
                         .navigationTitle("This Week")
                         .toolbar { addButton() }
                 }
@@ -37,6 +43,7 @@ struct PhoneShell: View {
         .sheet(isPresented: $ui.showNewTask) { NewTaskSheet(suffix: ui.newTaskSuffix) }
         .sheet(item: Binding(get: { ui.detail.map(DetailID.init) }, set: { ui.detail = $0?.id })) { TaskDetail(id: $0.id) }
         .onOpenURL { url in if url.host == "add" { ui.newTaskSuffix = ""; ui.showNewTask = true } }
+        .task { await SiriTip.visits.donate() }
         .appChrome()
     }
 
@@ -46,6 +53,15 @@ struct PhoneShell: View {
 }
 
 struct DetailID: Identifiable { let id: String }
+
+/// Shown now and then (at most weekly, after a few visits): a phrase Siri knows.
+struct SiriTip: Tip {
+    static let visits = Tips.Event(id: "weekVisit")
+    var title: Text { Text("Finish Tasks by Voice") }
+    var message: Text? { Text("Say \"Finish a task in Tasks\" to Siri, or \"Move a task in Tasks\". \"Add a task in Tasks\" works too.") }
+    var image: Image? { Image(systemName: "waveform") }
+    var rules: [Rule] { #Rule(Self.visits) { $0.donations.count >= 3 } }
+}
 
 /// The + in a page's toolbar. `suffix` presets a list (" /owe") or a label (" #insurance").
 func addButton(_ suffix: String = "") -> some ToolbarContent {

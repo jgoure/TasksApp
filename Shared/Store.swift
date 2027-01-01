@@ -177,6 +177,9 @@ final class Store: ObservableObject {
 
     var board: Board { Board(open: open, done: done, settings: settings, today: today) }
 
+    /// Called when the open tasks' titles change (the app refreshes Siri's task names here).
+    static var titlesChanged: (() -> Void)?
+
     func start() async {
         if started { await reload(); return }
         started = true
@@ -241,6 +244,7 @@ final class Store: ObservableObject {
         refs = map
         settingsRef = sref
         let changed = o != open || now != today
+        let titlesMoved = Set(o.map(\.title)) != Set(open.map(\.title))
         if o != open { open = o }
         if d != done { done = d }
         if now != today { today = now }
@@ -250,6 +254,7 @@ final class Store: ObservableObject {
         loaded = true
         tasksLog.notice("reload open=\(o.count, privacy: .public) done=\(d.count, privacy: .public) settings=\(sref != nil, privacy: .public) migrated=\(dirty, privacy: .public)")
         if changed { WidgetCenter.shared.reloadAllTimelines() }
+        if titlesMoved { Store.titlesChanged?() }
     }
 
     // MARK: Lookups

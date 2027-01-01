@@ -53,3 +53,15 @@ struct CompleteTaskIntent: AppIntent {
         return .result()
     }
 }
+
+#if os(iOS)
+/// The Add Task button in Control Center and on the Lock Screen: opens the app's New Task sheet.
+struct OpenNewTaskIntent: AppIntent {
+    static var title: LocalizedStringResource = "New Task"
+    static var description = IntentDescription("Opens Tasks ready to add a task.")
+    static var openAppWhenRun: Bool = true
+    func perform() async throws -> some IntentResult & OpensIntent {
+        .result(opensIntent: OpenURLIntent(URL(string: "tasks://add")!))
+    }
+}
+#endif

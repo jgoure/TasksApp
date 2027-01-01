@@ -115,6 +115,30 @@ struct TodayWidgetView: View {
 }
 
 @main
+struct TasksWidgets: WidgetBundle {
+    var body: some Widget {
+        TasksWidget()
+        #if os(iOS)
+        AddTaskControl()
+        #endif
+    }
+}
+
+#if os(iOS)
+/// Add Task for Control Center, the Lock Screen and the Action button (iOS 18).
+struct AddTaskControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "TasksAddControl") {
+            ControlWidgetButton(action: OpenNewTaskIntent()) {
+                Label("Add Task", systemImage: "plus.circle")
+            }
+        }
+        .displayName("Add Task")
+        .description("Opens Tasks ready to add a task.")
+    }
+}
+#endif
+
 struct TasksWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "TasksToday", provider: TodayProvider()) { TodayWidgetView(e: $0) }
