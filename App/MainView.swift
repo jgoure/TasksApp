@@ -5,23 +5,28 @@ struct SectionBox<Content: View>: View {
     var sub: String? = nil
     var drop: Where? = nil
     var accent = false
-    var dim = false
+    /// An empty day: one short line instead of a full section, still a drop target.
+    var compact = false
     @ViewBuilder var content: Content
     @State private var targeted = false
 
     var body: some View {
         let box = VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(title).font(.body.weight(.bold)).foregroundStyle(accent ? Theme.accent : (dim ? Theme.faint : Theme.ink))
-                if let sub { Text(sub).font(.subheadline).foregroundStyle(Theme.faint) }
+                Text(title)
+                    .font(compact ? .subheadline : .headline)
+                    .foregroundStyle(accent ? Theme.accent : (compact ? Theme.faint : Theme.ink))
+                if let sub { Text(sub).font(compact ? .caption : .subheadline).foregroundStyle(compact ? Theme.faint : Theme.muted) }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 9).padding(.top, 3).padding(.bottom, 1)
+            .padding(.horizontal, 9).padding(.top, compact ? 1 : 4).padding(.bottom, compact ? 1 : 2)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
             content
             // Dropped on the section itself (not a row): it goes to the end.
             if drop != nil { DropSlot(open: targeted) }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, compact ? 0 : 3)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(targeted ? Theme.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 9))
         .contentShape(Rectangle())
@@ -36,6 +41,13 @@ struct SectionBox<Content: View>: View {
             box
         }
     }
+}
+
+/// "Jan 11 – 17", or "Jan 25 – Feb 1" across a month.
+func weekRange(_ monday: Day) -> String {
+    let end = Days.add(monday, 6)
+    let sameMonth = Days.fmt(monday, "M") == Days.fmt(end, "M")
+    return Days.fmt(monday, "MMM d") + " – " + Days.fmt(end, sameMonth ? "d" : "MMM d")
 }
 
 struct MainView: View {
@@ -63,19 +75,19 @@ struct MainView: View {
                         if !board.leftover.isEmpty { review(board) }
                         todaySection(board)
                         ForEach(board.days, id: \.day) { d in
-                            SectionBox(title: Days.fmt(d.day, "EEE"), sub: Days.fmt(d.day, "M/d"), drop: .date(d.day, stretch: false), dim: d.items.isEmpty) {
+                            SectionBox(title: Days.fmt(d.day, "EEEE"), sub: Days.fmt(d.day, "MMM d"), drop: .date(d.day, stretch: false), compact: d.items.isEmpty) {
                                 rows(d.items, board)
                             }
                         }
                         if !board.later.isEmpty {
-                            Text("LATER").font(.caption.weight(.bold)).kerning(1).foregroundStyle(Theme.faint).padding(.leading, 9).padding(.top, 6)
+                            groupHeader("Later")
                             ForEach(board.later, id: \.week) { w in
-                                SectionBox(title: "Week of " + Days.fmt(w.week, "MMM d")) { rows(w.items, board, showDay: true, droppable: false) }
+                                SectionBox(title: weekRange(w.week)) { rows(w.items, board, showDay: true, droppable: false) }
                             }
                         }
-                        Text("NO DATE").font(.caption.weight(.bold)).kerning(1).foregroundStyle(Theme.faint).padding(.leading, 9).padding(.top, 6)
+                        groupHeader("No Date")
                         ForEach(board.lists, id: \.list.id) { l in
-                            SectionBox(title: l.list.name, drop: .list(l.list.id), dim: l.items.isEmpty) { rows(l.items, board) }
+                            SectionBox(title: l.list.name, drop: .list(l.list.id), compact: l.items.isEmpty) { rows(l.items, board) }
                         }
                     }
                     .padding(.horizontal, 6).padding(.bottom, 60)
@@ -146,6 +158,12 @@ struct MainView: View {
 
     // MARK: Sections
 
+    private func groupHeader(_ s: String) -> some View {
+        Text(s).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+            .padding(.leading, 9).padding(.top, 10)
+            .accessibilityAddTraits(.isHeader)
+    }
+
     @ViewBuilder private func rows(_ items: [TaskItem], _ board: Board, showDay: Bool = false, droppable: Bool = true) -> some View {
         ForEach(items) { t in
             TaskRow(t: t, showDay: showDay, droppable: droppable)
@@ -155,17 +173,17 @@ struct MainView: View {
     }
 
     @ViewBuilder private func todaySection(_ board: Board) -> some View {
-        SectionBox(title: "Today", sub: Days.fmt(board.today, "EEE M/d"), drop: .date(board.today, stretch: false), accent: true) {
+        SectionBox(title: "Today", sub: Days.fmt(board.today, "EEEE, MMM d"), drop: .date(board.today, stretch: false), accent: true) {
             rows(board.main, board)
             if board.main.isEmpty && board.stretch.isEmpty {
-                Text("Nothing yet. Add something above.").font(.callout).foregroundStyle(Theme.faint).padding(.leading, 9).padding(.vertical, 3)
+                Text("Nothing planned.").font(.callout).foregroundStyle(Theme.muted).padding(.leading, 9).padding(.vertical, 3)
             }
         }
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 6) {
-                Text("stretch").font(.caption.weight(.semibold)).kerning(0.6).foregroundStyle(Theme.faint)
-                Rectangle().fill(Theme.line).frame(height: 1).overlay(Rectangle().stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 3])).foregroundStyle(Theme.faint.opacity(0.6)).frame(height: 1))
-                Text("if there's time").font(.caption).foregroundStyle(Theme.faint)
+                Text("If there's time").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
+                    .accessibilityAddTraits(.isHeader)
+                Rectangle().fill(Theme.line).frame(height: 1)
             }
             .padding(.horizontal, 9).padding(.vertical, 2)
             rows(board.stretch, board)
@@ -185,55 +203,51 @@ struct MainView: View {
 
     /// Morning review: one click per leftover task.
     @ViewBuilder private func review(_ board: Board) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("Left over").font(.body.weight(.bold)).foregroundStyle(Theme.warnInk)
-                Text("\(board.leftover.count) to review").font(.subheadline).foregroundStyle(Theme.warnInk.opacity(0.8))
+                Label("Left Over", systemImage: "clock.arrow.circlepath").font(.headline).foregroundStyle(Theme.warnInk)
+                Text("\(board.leftover.count) to review").font(.subheadline).foregroundStyle(Theme.muted)
                 Spacer()
                 if board.leftover.count > 1 {
-                    Button("All to today") { board.leftover.forEach { store.move($0.id, to: .date(board.today, stretch: false), quiet: true) } }
-                        .buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warnInk)
+                    Button("Move All to Today") { store.move(board.leftover.map(\.id), to: .date(board.today, stretch: false)) }
+                        .buttonStyle(.borderless).font(.subheadline.weight(.semibold)).tint(Theme.warnInk)
                 }
             }
             .padding(.horizontal, 9)
             ForEach(board.leftover) { t in
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     TaskRow(t: t, showDay: true, droppable: false)
                     ForEach(board.children[t.id] ?? []) { k in TaskRow(t: k, indent: true) }
-                    HStack(spacing: 5) {
-                        pill("Did it") { store.toggleDone(t.id, on: t.due) }
-                        pill("Today") { store.move(t.id, to: .date(board.today, stretch: false)) }
-                        pill("Tomorrow") { store.move(t.id, to: .date(Days.add(board.today, 1), stretch: false)) }
-                        if t.repeatRule != nil { pill("Skip") { store.skip(t.id) } }
-                        pill("Pick date") { ui.datePick = t.id }
-                        Menu {
-                            ForEach(store.settings.lists) { l in Button(l.name) { store.move(t.id, to: .list(l.id)) } }
-                        } label: { pillLabel("No date") }
-                        .bareMenu()
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { reviewButtons(t, board) }
+                        ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 6) { reviewButtons(t, board) } }
                     }
-                    .padding(.leading, 31)
+                    .buttonStyle(.bordered).controlSize(.small)
+                    .padding(.leading, 34)
                 }
             }
         }
-        .padding(.vertical, 7)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.warnSoft, in: RoundedRectangle(cornerRadius: 10))
     }
 
-    private func pillLabel(_ s: String) -> some View {
-        Text(s).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
-            .padding(.horizontal, 7).padding(.vertical, 3)
-            .background(Theme.surface, in: Capsule())
-            .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
-    }
-    private func pill(_ s: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { pillLabel(s) }.buttonStyle(.plain)
+    @ViewBuilder private func reviewButtons(_ t: TaskItem, _ board: Board) -> some View {
+        Button("Did It") { store.toggleDone(t.id, on: t.due) }
+        Button("Today") { store.move(t.id, to: .date(board.today, stretch: false)) }
+        Button("Tomorrow") { store.move(t.id, to: .date(Days.add(board.today, 1), stretch: false)) }
+        if t.repeatRule != nil { Button("Skip") { store.skip(t.id) } }
+        Button("Pick Date…") { ui.datePick = t.id }
+        Menu("No Date") {
+            ForEach(store.settings.lists) { l in Button(l.name) { store.move(t.id, to: .list(l.id)) } }
+        }
+        .fixedSize()
     }
 
     @ViewBuilder private func history(_ board: Board) -> some View {
         let dd = board.doneDays
         ForEach(dd.suffix(1), id: \.day) { d in
-            SectionBox(title: Days.rel(d.day, today: board.today), sub: "\(d.items.count) done", dim: true) {
+            SectionBox(title: Days.rel(d.day, today: board.today), sub: "\(d.items.count) done", compact: true) {
                 ForEach(d.items) { t in TaskRow(t: t) }
             }
         }

@@ -153,11 +153,6 @@ struct Toast: Identifiable {
 
 enum AccessState { case unknown, granted, denied }
 
-enum Where {
-    case date(Day, stretch: Bool)
-    case list(String)
-}
-
 @MainActor
 final class Store: ObservableObject {
     static let shared = Store()
@@ -402,40 +397,40 @@ final class Store: ObservableObject {
     }
 
     func move(_ id: String, to w: Where, before: String? = nil, quiet: Bool = false) {
-        guard let t = item(id), !t.done, id != before else { return }
-        var n = t
-        switch w {
-        case .list(let l):
-            n.due = nil; n.hour = nil; n.minute = nil; n.meta.list = l; n.meta.stretch = false
-        case .date(let d, let stretch):
-            // Pushing a committed task later counts as a slip. Stretch tasks were optional, so they never do.
-            if !t.meta.stretch, let old = t.due, old <= today, d > old { n.meta.slips += 1 }
-            n.due = d; n.meta.list = nil
-            n.meta.stretch = stretch && d == today
-        }
-        n.meta.order = nil
-        var batch = [n]
-        var before0: [TaskItem] = [t]
+        move([id], to: w, before: before, quiet: quiet)
+    }
+
+    /// Moves several tasks as one change with one Undo. With `before`, they land in order just ahead of that task.
+    func move(_ ids: [String], to w: Where, before: String? = nil, quiet: Bool = false) {
+        let items = ids.compactMap { item($0) }.filter { !$0.done && $0.id != before }
+        guard !items.isEmpty else { return }
+        let moved = items.map { Rules.moved($0, to: w, today: today) }
+        var batch = moved
         if let before {
-            var sec = sectionItems(w).filter { $0.id != id }
+            let moving = Set(items.map(\.id))
+            var sec = sectionItems(w).filter { !moving.contains($0.id) }
             let idx = sec.firstIndex { $0.id == before } ?? sec.count
-            sec.insert(n, at: idx)
+            sec.insert(contentsOf: moved, at: idx)
             batch = []
-            before0 = []
             for (i, x) in sec.enumerated() {
                 var y = x
                 y.meta.order = i + 1
-                if y != item(x.id) { batch.append(y); if let old = item(x.id) { before0.append(old) } }
+                if y != item(x.id) { batch.append(y) }
             }
         }
+        let undo = batch.compactMap { item($0.id) }
         guard save(batch) else { return }
         if !quiet {
-            let dest: String
-            switch w {
-            case .list(let l): dest = settings.lists.first { $0.id == l }?.name ?? l
-            case .date(let d, let s): dest = Days.rel(d, today: today) + (s && d == today ? " (stretch)" : "")
-            }
-            say("Moved to " + dest) { [weak self] in self?.save(before0) }
+            let what = items.count == 1 ? "Moved" : "Moved \(items.count)"
+            say(what + " to " + describe(w)) { [weak self] in self?.save(undo) }
+        }
+    }
+
+    /// "Today", "Fri", "Today (stretch)", "Owe".
+    func describe(_ w: Where) -> String {
+        switch w {
+        case .list(let l): return settings.lists.first { $0.id == l }?.name ?? l.capitalized
+        case .date(let d, let s): return Days.rel(d, today: today) + (s && d == today ? " (stretch)" : "")
         }
     }
 

@@ -164,6 +164,31 @@ struct TaskItem: Identifiable, Hashable {
     }
 }
 
+/// Where a task can go: a day (today's stretch part included) or an undated list.
+enum Where: Hashable {
+    case date(Day, stretch: Bool)
+    case list(String)
+}
+
+/// The rules every way of changing a task follows (the app, drag and drop, Siri).
+enum Rules {
+    /// A task moved somewhere. Pushing a committed task later counts as a slip; stretch tasks were optional,
+    /// so they never do. Only today can hold stretch tasks. Manual order is cleared (the caller re-numbers).
+    static func moved(_ t: TaskItem, to w: Where, today: Day) -> TaskItem {
+        var n = t
+        switch w {
+        case .list(let l):
+            n.due = nil; n.hour = nil; n.minute = nil; n.meta.list = l; n.meta.stretch = false
+        case .date(let d, let stretch):
+            if !t.meta.stretch, let old = t.due, old <= today, d > old { n.meta.slips += 1 }
+            n.due = d; n.meta.list = nil
+            n.meta.stretch = stretch && d == today
+        }
+        n.meta.order = nil
+        return n
+    }
+}
+
 struct LabelDef: Codable, Hashable, Identifiable { var id: String; var name: String; var color: String }
 struct ListDef: Codable, Hashable, Identifiable { var id: String; var name: String }
 

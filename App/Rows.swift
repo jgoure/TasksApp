@@ -38,48 +38,51 @@ struct TaskRow: View {
 
     var body: some View {
         let labels = t.meta.labels.map { store.settings.label($0) }
-        let core = HStack(alignment: .center, spacing: 7) {
-            Capsule().fill(labels.first.map { Palette.color($0.color) } ?? Color.clear).frame(width: 3).padding(.vertical, 1)
+        let core = HStack(alignment: .firstTextBaseline, spacing: 8) {
             Button { store.toggleDone(t.id) } label: {
                 Image(systemName: t.done ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(t.done ? Theme.accent.opacity(0.7) : Theme.faint)
+                    .foregroundStyle(t.done ? Theme.accent : Theme.faint)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(t.done ? "Mark not done" : "Mark done")
-            if ui.renaming == t.id && !plain {
-                TextField("", text: $draft)
-                    .textFieldStyle(.plain)
-                    .font(.body)
-                    .focused($editing)
-                    .onAppear { draft = t.title; editing = true }
-                    .onSubmit { store.rename(t.id, draft); ui.renaming = nil }
-                    .onChange(of: editing) { _, on in if !on && ui.renaming == t.id { store.rename(t.id, draft); ui.renaming = nil } }
-                    #if os(macOS)
-                    .onExitCommand { ui.renaming = nil }
-                    #endif
-            } else {
-                Text(t.title)
-                    .font(.body)
-                    .strikethrough(t.done, color: Theme.faint)
-                    .foregroundStyle(t.done ? Theme.faint : Theme.ink)
-                    .lineLimit(3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel(t.done ? "Mark not done" : "Mark done")
+            VStack(alignment: .leading, spacing: 2) {
+                if ui.renaming == t.id && !plain {
+                    TextField("Title", text: $draft)
+                        .textFieldStyle(.plain)
+                        .font(.body)
+                        .focused($editing)
+                        .onAppear { draft = t.title; editing = true }
+                        .onSubmit { store.rename(t.id, draft); ui.renaming = nil }
+                        .onChange(of: editing) { _, on in if !on && ui.renaming == t.id { store.rename(t.id, draft); ui.renaming = nil } }
+                        #if os(macOS)
+                        .onExitCommand { ui.renaming = nil }
+                        #endif
+                } else {
+                    Text(t.title)
+                        .font(.body)
+                        .strikethrough(t.done, color: Theme.faint)
+                        .foregroundStyle(t.done ? Theme.muted : Theme.ink)
+                        .lineLimit(plain ? 2 : 4)
+                }
+                if let d = details(labels) { d.font(.subheadline).lineLimit(2) }
             }
-            chips(labels)
+            .frame(maxWidth: .infinity, alignment: .leading)
             if !t.done || !plain {
                 Menu { TaskMenu(t: t) } label: {
                     Image(systemName: "ellipsis").font(.callout.weight(.semibold)).foregroundStyle(Theme.muted)
                         #if os(macOS)
-                        .frame(width: 18, height: 16)
+                        .frame(width: 20, height: 16)
                         #else
-                        .frame(width: 46, height: 34)   // a full fingertip target…
+                        .frame(width: 44, height: 34)   // a full fingertip target…
                         .padding(.vertical, -5)          // …that doesn't make the row taller
                         #endif
                         .contentShape(Rectangle())
                 }
                 .bareMenu()
+                .accessibilityLabel("Actions")
                 #if os(macOS)
                 .opacity(hover || selected ? 1 : 0)
                 #endif
@@ -90,9 +93,9 @@ struct TaskRow: View {
         .padding(.vertical, 4)
         .padding(.trailing, 6)
         #else
-        .padding(.vertical, 5.5)   // a touch more room between rows than on the Mac
+        .padding(.vertical, 7)
         #endif
-        .padding(.leading, indent ? 26 : 6)
+        .padding(.leading, indent ? 30 : 8)
         .background(selected ? Theme.accentSoft : (hover ? Theme.line.opacity(0.35) : Color.clear), in: RoundedRectangle(cornerRadius: 7))
         .contentShape(Rectangle())
         .onHover { hover = $0 }
@@ -125,23 +128,17 @@ struct TaskRow: View {
         }
     }
 
-    @ViewBuilder private func chips(_ labels: [LabelDef]) -> some View {
-        if labels.count > 1 {
-            HStack(spacing: 2) { ForEach(labels.dropFirst()) { l in Circle().fill(Palette.color(l.color)).frame(width: 6, height: 6) } }
+    /// The second line: label names in their colors, then time, day, repeat and how often it was pushed back.
+    private func details(_ labels: [LabelDef]) -> Text? {
+        var parts: [Text] = labels.map { Text($0.name).foregroundStyle(Palette.color($0.color)) }
+        if !t.done {
+            if let tm = t.timeText { parts.append(Text(tm).foregroundStyle(Theme.muted)) }
+            if showDay, let d = t.due { parts.append(Text(Days.rel(d, today: store.today)).foregroundStyle(Theme.muted)) }
+            if let r = t.repeatRule { parts.append(Text("\(Image(systemName: "repeat")) \(r.label)").foregroundStyle(Theme.muted)) }
+            if t.meta.slips > 0 { parts.append(Text("Moved \(t.meta.slips)x").foregroundStyle(Theme.warnInk)) }
         }
-        if let tm = t.timeText, !t.done { Text(tm).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.muted) }
-        if showDay, let d = t.due { Text(Days.rel(d, today: store.today)).font(.subheadline).foregroundStyle(Theme.muted) }
-        if t.repeatRule != nil && !t.done {
-            Image(systemName: "repeat").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint).help("Repeats " + (t.repeatRule?.label ?? ""))
-        }
-        if t.meta.slips > 0 && !t.done {
-            Text("↻\(t.meta.slips)")
-                .font(.caption.monospacedDigit().weight(.semibold))
-                .foregroundStyle(Theme.warnInk)
-                .padding(.horizontal, 4).padding(.vertical, 1)
-                .background(Theme.warnSoft, in: Capsule())
-                .help("Pushed \(t.meta.slips) time\(t.meta.slips > 1 ? "s" : "")")
-        }
+        guard let first = parts.first else { return nil }
+        return parts.dropFirst().reduce(first) { $0 + Text(" · ").foregroundStyle(Theme.faint) + $1 }
     }
 }
 
@@ -278,10 +275,10 @@ struct ToastView: View {
                     .buttonStyle(.plain).font(.callout.weight(.bold)).foregroundStyle(Theme.accent)
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line, lineWidth: 1))
-        .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().stroke(Theme.line, lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
         .foregroundStyle(Theme.ink)
         .padding(.horizontal, 12).padding(.bottom, 12)
     }
