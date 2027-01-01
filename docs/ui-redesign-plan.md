@@ -14,6 +14,19 @@ Keep the one-page week. Replace hand-drawn structure with standard macOS and iOS
   SwiftUI's built-in swipe actions can't run two actions by distance, so this needs a custom gesture, with matching VoiceOver actions.
 - Both: system colors and text styles, named labels, "Moved 2x" instead of the second repeat-like symbol, compact empty days.
 
+## Drag and drop
+
+- The dragged task is a see-through card that names its destination ("Saturday, Jan 2") and warns when a repeat will stop.
+- Mac: lifts after about 3 points of movement, insertion line, list highlighted in the sidebar, Command- or Shift-click to drag several (count badge).
+- iPhone: press and hold to lift (with haptic), rows open a gap. Hold and release without moving shows the task menu.
+- Both: one highlighted target at a time, auto-scroll near the edges, hold over a list or tab to open it, subtasks travel with the parent.
+- Invalid drop or Esc returns the task. Every drop, including a group, is one Undo. Dropped tasks stay selected on the Mac.
+- Same result without dragging: menus, Move Up / Move Down (Option-Up, Option-Down), VoiceOver actions.
+- Text dragged in from another app becomes a task (Mac). Today unknown text is ignored.
+- A task dragged out to another app gives its title. Today `.draggable(t.id)` gives the internal Reminders ID.
+  Use a custom `Transferable` type for in-app moves with the title as the text version.
+- To confirm on a device: hovering over the standard iPhone tab bar to switch tabs mid-drag, and hold-to-drag next to the custom swipe.
+
 ## Unchanged
 
 Reminders as the only database, the notes metadata format, `QuickParser` / `SpokenParser` shorthand, Siri intents,
@@ -28,8 +41,9 @@ iCloud syncing, the Claude connector, Control-Option-Space, and the T, M, N, U, 
 4. iPhone: new `App/PhoneShell.swift`, `App/TaskDetail.swift`.
    Also `Shared/Store.swift`: moving a task to an undated list removes its repeat and alerts, and Undo does not restore them.
    Fix Undo before adding the swipe to Owe.
-5. Menu bar, quick add, widget: `App/Mac.swift`, `Widget/TasksWidget.swift`.
-6. Final pass: VoiceOver, largest text sizes, dark mode, Reduce Motion, narrow windows, macOS 15 and iOS 18.
+5. Drag and drop: `App/Rows.swift`, both shell files, `Shared/Store.swift` (group moves with one Undo).
+6. Menu bar, quick add, widget: `App/Mac.swift`, `Widget/TasksWidget.swift`.
+7. Final pass: VoiceOver, largest text sizes, dark mode, Reduce Motion, narrow windows, macOS 15 and iOS 18.
 
 Picking a date, repeats, subtasks, drag and drop and undo all carry over.
 
