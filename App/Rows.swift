@@ -169,19 +169,26 @@ struct TaskRow: View {
             click()
             #endif
         }
-        // On iPhone, press and hold lifts the task to drag it; holding and letting go without moving shows this menu.
-        .contextMenu { TaskMenu(t: t) }
+        .accessibilityAction(named: "Move Up") { store.nudge(t.id, by: -1) }
+        .accessibilityAction(named: "Move Down") { store.nudge(t.id, by: 1) }
         #if os(iOS)
         .modifier(TwoStageSwipe(t: t, enabled: !plain))
         #endif
 
+        #if os(iOS)
+        // Press and hold lifts the task to drag it; hold and let go without moving for the menu (UIKit, see PhoneRow).
+        let row = PhoneRow(taskID: t.id, draggable: !(plain || t.done || indent)) { core }
+        #else
+        let row = core.contextMenu { TaskMenu(t: t) }
+        #endif
+
         if plain || t.done || indent {
-            core
+            row
         } else if droppable {
             // The gap opens above this row: a drop here lands before it.
             VStack(spacing: 0) {
                 DropSlot(target: store.place(of: t), open: dropTargeted)
-                drag(core)
+                drag(row)
             }
             .contentShape(Rectangle())
             .dropDestination(for: DropItem.self) { items, _ in
@@ -192,17 +199,20 @@ struct TaskRow: View {
                 if on { ui.dropRow = t.id } else if ui.dropRow == t.id { ui.dropRow = nil }
             }
         } else {
-            drag(core)
+            drag(row)
         }
     }
 
-    private func drag<V: View>(_ v: V) -> some View {
+    /// Mac: SwiftUI drag with the count card. iPhone: PhoneRow already carries UIKit's drag.
+    @ViewBuilder private func drag<V: View>(_ v: V) -> some View {
+        #if os(macOS)
         v.draggable(Drops.payload(t)) {
             let sel = UIState.shared.allSelected
             DragCard(title: t.title, count: sel.count > 1 && sel.contains(t.id) ? sel.count : 1)
         }
-        .accessibilityAction(named: "Move Up") { store.nudge(t.id, by: -1) }
-        .accessibilityAction(named: "Move Down") { store.nudge(t.id, by: 1) }
+        #else
+        v
+        #endif
     }
 
     #if os(macOS)
@@ -258,55 +268,90 @@ struct TaskRow: View {
     }
 }
 
-/// The actions for one task. Used by the row's "…" button and its right-click menu.
-struct TaskMenu: View {
-    let t: TaskItem
-    var body: some View {
+/// One item in a task's menu. The SwiftUI menus (the ⋯ button, right-click, VoiceOver actions) and the
+/// iPhone's UIKit long-press menu are all built from the same list, so they never drift apart.
+struct MenuNode: Identifiable {
+    enum Kind {
+        case action(title: String, checked: Bool, destructive: Bool, run: () -> Void)
+        case submenu(title: String, children: [MenuNode])
+        case divider
+    }
+    let id: Int
+    let kind: Kind
+}
+
+@MainActor
+enum TaskMenuModel {
+    static func nodes(_ t: TaskItem) -> [MenuNode] {
         let store = Store.shared
         let ui = UIState.shared
+        var out: [MenuNode.Kind] = []
+        func act(_ title: String, checked: Bool = false, destructive: Bool = false, _ run: @escaping () -> Void) -> MenuNode.Kind {
+            .action(title: title, checked: checked, destructive: destructive, run: run)
+        }
         let day = store.effectiveDay(t)
         if !t.done {
             if t.meta.parent == nil {
-                if day != store.today || t.meta.stretch { Button("Today") { store.move(t.id, to: .date(store.today, stretch: false)) } }
-                Button("Tomorrow") { store.move(t.id, to: .date(Days.add(store.today, 1), stretch: false)) }
-                Button("Next Monday") { store.move(t.id, to: .date(Days.nextMonday(after: store.today), stretch: false)) }
-                Button("Pick date…") { ui.datePick = t.id }
-                Menu("No date") {
-                    ForEach(store.settings.lists) { l in Button(l.name) { store.move(t.id, to: .list(l.id)) } }
-                }
+                if day != store.today || t.meta.stretch { out.append(act("Today") { store.move(t.id, to: .date(store.today, stretch: false)) }) }
+                out.append(act("Tomorrow") { store.move(t.id, to: .date(Days.add(store.today, 1), stretch: false)) })
+                out.append(act("Next Monday") { store.move(t.id, to: .date(Days.nextMonday(after: store.today), stretch: false)) })
+                out.append(act("Pick Date…") { ui.datePick = t.id })
+                out.append(.submenu(title: "No Date", children: number(store.settings.lists.map { l in act(l.name) { store.move(t.id, to: .list(l.id)) } })))
                 if day == store.today {
-                    Button(t.meta.stretch ? "Commit to It Today" : "Make It a Stretch") { store.toggleStretch(t.id) }
+                    out.append(act(t.meta.stretch ? "Commit to It Today" : "Make It a Stretch") { store.toggleStretch(t.id) })
                 }
-                if t.repeatRule != nil { Button("Skip to next time") { store.skip(t.id) } }
+                if t.repeatRule != nil { out.append(act("Skip to Next Time") { store.skip(t.id) }) }
+                out.append(.divider)
+            }
+            out.append(.submenu(title: "Labels", children: number(store.allLabels.map { l in
+                act(l.name, checked: t.meta.labels.contains(l.id)) { store.toggleLabel(t.id, l.id) }
+            })))
+            if t.meta.parent == nil {
+                var rep: [MenuNode.Kind] = ["daily", "weekly", "monthly"].map { u in
+                    act(u.capitalized, checked: t.repeatRule?.unit == u) { store.setRepeat(t.id, u) }
+                }
+                if t.repeatRule != nil { rep += [.divider, act("Don't Repeat") { store.setRepeat(t.id, nil) }] }
+                out.append(.submenu(title: "Repeat", children: number(rep)))
+                out.append(act("Add Subtask") { ui.subFor = t.id })
+            }
+            out.append(act("Details…") { ui.detail = t.id })
+            #if os(macOS)
+            out.append(act("Rename") { ui.sel = t.id; ui.renaming = t.id })
+            #endif
+            out.append(.divider)
+        } else {
+            out.append(act("Mark Not Done") { store.toggleDone(t.id) })
+        }
+        out.append(act("Delete", destructive: true) { store.delete(t.id) })
+        return number(out)
+    }
+
+    private static func number(_ kinds: [MenuNode.Kind]) -> [MenuNode] {
+        kinds.enumerated().map { MenuNode(id: $0.offset, kind: $0.element) }
+    }
+}
+
+/// The actions for one task, drawn with SwiftUI. Used by the row's "…" button, right-click and VoiceOver.
+struct TaskMenu: View {
+    let t: TaskItem
+    var body: some View { MenuNodesView(nodes: TaskMenuModel.nodes(t)) }
+}
+
+struct MenuNodesView: View {
+    let nodes: [MenuNode]
+    var body: some View {
+        ForEach(nodes) { n in
+            switch n.kind {
+            case .action(let title, let checked, let destructive, let run):
+                Button(role: destructive ? .destructive : nil, action: run) {
+                    if checked { Label(title, systemImage: "checkmark") } else { Text(title) }
+                }
+            case .submenu(let title, let children):
+                Menu(title) { MenuNodesView(nodes: children) }
+            case .divider:
                 Divider()
             }
-            Menu("Labels") {
-                ForEach(store.allLabels) { l in
-                    Button { store.toggleLabel(t.id, l.id) } label: {
-                        if t.meta.labels.contains(l.id) { Label(l.name, systemImage: "checkmark") } else { Text(l.name) }
-                    }
-                }
-            }
-            if t.meta.parent == nil {
-                Menu("Repeat") {
-                    ForEach(["daily", "weekly", "monthly"], id: \.self) { u in
-                        Button { store.setRepeat(t.id, u) } label: {
-                            if t.repeatRule?.unit == u { Label(u.capitalized, systemImage: "checkmark") } else { Text(u.capitalized) }
-                        }
-                    }
-                    if t.repeatRule != nil { Divider(); Button("Don't repeat") { store.setRepeat(t.id, nil) } }
-                }
-                Button("Add subtask") { ui.subFor = t.id }
-            }
-            Button("Details…") { ui.detail = t.id }
-            #if os(macOS)
-            Button("Rename") { ui.sel = t.id; ui.renaming = t.id }
-            #endif
-            Divider()
-        } else {
-            Button("Mark not done") { store.toggleDone(t.id) }
         }
-        Button("Delete", role: .destructive) { store.delete(t.id) }
     }
 }
 
