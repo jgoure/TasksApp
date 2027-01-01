@@ -75,7 +75,7 @@ struct QuickAddPanelView: View {
         QuickAddBar(autoFocus: true, onAdded: close)
             .padding(14)
             .frame(width: 460)
-            .background(Theme.bg)
+            .background(.regularMaterial)
             .ignoresSafeArea()
             .onExitCommand(perform: close)
     }
@@ -134,14 +134,14 @@ struct MenuBarView: View {
         VStack(alignment: .leading, spacing: 6) {
             QuickAddBar(showHint: true)
             if !b.leftover.isEmpty {
-                Text("\(b.leftover.count) left over from earlier. Open Tasks to review.")
+                Label("\(b.leftover.count) left over from earlier. Open Tasks to review them.", systemImage: "clock.arrow.circlepath")
                     .font(.subheadline).foregroundStyle(Theme.warnInk)
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.warnSoft, in: RoundedRectangle(cornerRadius: 7))
             }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("Today").font(.body.weight(.bold)).foregroundStyle(Theme.accent)
+                Text("Today").font(.headline).foregroundStyle(Theme.accent)
                 Text(Days.fmt(b.today, "EEE M/d")).font(.subheadline).foregroundStyle(Theme.faint)
             }
             .padding(.leading, 6).padding(.top, 2)
@@ -152,7 +152,7 @@ struct MenuBarView: View {
                 }
                 if !stretch.isEmpty {
                     HStack(spacing: 6) {
-                        Text("stretch").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint)
+                        Text("If there's time").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
                         Rectangle().fill(Theme.line).frame(height: 1)
                     }
                     .padding(.horizontal, 6).padding(.vertical, 2)
@@ -163,6 +163,7 @@ struct MenuBarView: View {
             Divider()
             HStack {
                 Button("Open Tasks") { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
+                    .keyboardShortcut("o")
                 Spacer()
                 Text("⌃⌥Space adds from anywhere").font(.caption).foregroundStyle(Theme.faint)
                 Spacer()
@@ -173,7 +174,6 @@ struct MenuBarView: View {
         }
         .padding(10)
         .frame(width: 330)
-        .background(Theme.bg)
         .foregroundStyle(Theme.ink)
         .onAppear { store.pull() }
     }

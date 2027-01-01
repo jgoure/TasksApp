@@ -247,7 +247,7 @@ struct TaskMenu: View {
                     ForEach(store.settings.lists) { l in Button(l.name) { store.move(t.id, to: .list(l.id)) } }
                 }
                 if day == store.today {
-                    Button(t.meta.stretch ? "Commit to it today" : "Make it a stretch") { store.toggleStretch(t.id) }
+                    Button(t.meta.stretch ? "Commit to It Today" : "Make It a Stretch") { store.toggleStretch(t.id) }
                 }
                 if t.repeatRule != nil { Button("Skip to next time") { store.skip(t.id) } }
                 Divider()
@@ -297,21 +297,19 @@ struct QuickAddBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                TextField("Add a task…", text: $text)
+                TextField("Add a task", text: $text)
                     .textFieldStyle(.plain)
                     .font(.body)
                     .focused($focused)
                     .onSubmit(submit)
-                Button(action: submit) {
-                    Text("Add").font(.callout.weight(.semibold)).foregroundStyle(Theme.accentInk)
-                        .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Theme.accent.opacity(text.trimmingCharacters(in: .whitespaces).isEmpty ? 0.45 : 1), in: RoundedRectangle(cornerRadius: 6))
-                }
-                .buttonStyle(.plain)
+                Button("Add", action: submit)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding(.leading, 10).padding(.trailing, 5).padding(.vertical, 5)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).stroke(focused ? Theme.accent : Theme.line, lineWidth: 1))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(focused ? Theme.accent : Theme.line, lineWidth: focused ? 2 : 1))
             if showHint {
                 Text(hint).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1).padding(.leading, 4)
             }

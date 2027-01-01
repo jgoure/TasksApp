@@ -82,7 +82,7 @@ struct TodayWidgetView: View {
                 ForEach(main) { row($0) }
                 if !stretch.isEmpty {
                     HStack(spacing: 5) {
-                        Text("stretch").font(.caption2.weight(.semibold)).foregroundStyle(Theme.faint)
+                        Text("If there's time").font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
                         Rectangle().fill(Theme.line).frame(height: 1)
                     }
                     ForEach(stretch) { row($0) }
