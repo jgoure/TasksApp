@@ -9,14 +9,23 @@ struct MacShell: View {
     @AppStorage("pinned") private var pinned = false
     /// Open on first launch; remembered after that.
     @AppStorage("sidebarShown") private var sidebarShown = true
+    /// The sidebar's last width, so the window can give it back or take it away.
+    @State private var sidebarWidth: CGFloat = 190
 
     var body: some View {
         NavigationSplitView(columnVisibility: Binding(
             get: { sidebarShown ? .all : .detailOnly },
-            set: { sidebarShown = $0 != .detailOnly })
+            set: { v in
+                let shown = v != .detailOnly
+                guard shown != sidebarShown else { return }
+                sidebarShown = shown
+                // The page keeps its width: closing the sidebar shrinks the window, opening it grows the window.
+                MacWindow.resize(by: shown ? sidebarWidth : -sidebarWidth)
+            })
         ) {
             Sidebar()
                 .navigationSplitViewColumnWidth(min: 160, ideal: 190, max: 260)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in if w > 50 { sidebarWidth = w } }
         } detail: {
             detail
                 .frame(minWidth: 270)

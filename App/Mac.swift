@@ -10,6 +10,21 @@ enum MacWindow {
         NSApp.activate(ignoringOtherApps: true)
         main?.makeKeyAndOrderFront(nil)
     }
+
+    /// Widens or narrows the window on its left side, where the sidebar is, so the page stays where it was.
+    /// Kept within the screen and the window's minimum size. Full screen is left alone.
+    static func resize(by dx: CGFloat) {
+        guard let w = main, dx != 0, !w.styleMask.contains(.fullScreen) else { return }
+        var f = w.frame
+        let right = f.maxX
+        f.size.width = max(w.minSize.width, f.width + dx)
+        f.origin.x = right - f.width
+        if let s = w.screen?.visibleFrame {
+            f.size.width = min(f.width, s.width)
+            if f.minX < s.minX { f.origin.x = s.minX }
+        }
+        w.setFrame(f, display: true, animate: true)
+    }
 }
 
 /// Grabs the main window so it can be pinned on top and reopened.
