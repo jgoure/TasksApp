@@ -35,11 +35,11 @@ struct PhoneRow<Content: View>: UIViewRepresentable {
         ])
 
         // An invisible button that presents the menu from code (performPrimaryAction, iOS 17.4).
+        // It sits behind the row, so it never takes a touch, but stays enabled: a disabled button won't show its menu.
         let button = MenuButton(type: .custom)
         button.showsMenuAsPrimaryAction = true
-        button.isUserInteractionEnabled = false   // never takes a touch itself
         button.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
-        box.addSubview(button)
+        box.insertSubview(button, at: 0)
 
         // Rows that can't be dragged (finished tasks, subtasks) open the menu on a plain hold-and-release.
         let hold = UILongPressGestureRecognizer(target: c, action: #selector(Coordinator.held(_:)))
@@ -83,6 +83,8 @@ struct PhoneRow<Content: View>: UIViewRepresentable {
         /// Where the finger was when the task lifted, and whether it has since moved far enough to be a drag.
         private var liftPoint: CGPoint?
         private var moved = false
+        /// So the menu opens once per hold, whichever callback reports the hold first.
+        private var menuDue = false
 
         func set(taskID: String, draggable: Bool) {
             self.taskID = taskID
@@ -132,6 +134,7 @@ struct PhoneRow<Content: View>: UIViewRepresentable {
             guard let t = Store.shared.item(taskID), !t.done else { return [] }
             liftPoint = box.map { session.location(in: $0) }
             moved = false
+            menuDue = true
             let payload = Drops.payload(t)
             let provider = NSItemProvider()
             // The same JSON TaskDrag's CodableRepresentation reads, so the app's SwiftUI drop targets accept it.
@@ -162,16 +165,25 @@ struct PhoneRow<Content: View>: UIViewRepresentable {
             return UITargetedDragPreview(view: box, parameters: p)
         }
 
+        /// Letting go in place after the lift, with no drag session ever started, ends here: the row animates back.
+        func dragInteraction(_ interaction: UIDragInteraction, item: UIDragItem, willAnimateCancelWith animator: any UIDragAnimating) {
+            animator.addCompletion { [weak self] _ in self?.heldInPlace() }
+        }
+
+        /// Also runs when a started drag is cancelled, which SwiftUI never reports.
         func dragInteraction(_ interaction: UIDragInteraction, session: any UIDragSession, didEndWith operation: UIDropOperation) {
-            // Also runs when a drag is cancelled, which SwiftUI never reports.
             UIState.shared.dragging = nil
             UIState.shared.dropRow = nil
-            // Lifted and let go in place: that was a hold, not a drag. Open the menu once the row has settled back.
-            if operation == .cancel, !moved, let at = liftPoint {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.showMenu(at: at) }
-            }
+            if operation == .cancel { heldInPlace() } else { menuDue = false }
+        }
+
+        /// Lifted and let go without moving: that was a hold, not a drag, so open the menu.
+        private func heldInPlace() {
+            UIState.shared.dragging = nil
+            guard menuDue, !moved, let at = liftPoint else { return }
+            menuDue = false
             liftPoint = nil
-            moved = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.showMenu(at: at) }
         }
     }
 }
