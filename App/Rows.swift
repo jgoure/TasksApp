@@ -322,7 +322,8 @@ struct TaskRow: View {
             if let tm = t.timeText { parts.append(Text(tm).foregroundStyle(Theme.muted)) }
             if showDay, let d = t.due { parts.append(Text(Days.rel(d, today: store.today)).foregroundStyle(Theme.muted)) }
             if let r = t.repeatRule { parts.append(Text("\(Image(systemName: "repeat")) \(r.label)").foregroundStyle(Theme.muted)) }
-            if t.meta.slips > 0 { parts.append(Text("Moved \(t.meta.slips)x").foregroundStyle(Theme.warnInk)) }
+            // Neutral and a step dimmer than the time and day, so it never reads as a label color.
+            if t.meta.slips > 0 { parts.append(Text("Moved \(t.meta.slips)x").foregroundStyle(Theme.faint)) }
         }
         guard let first = parts.first else { return nil }
         return parts.dropFirst().reduce(first) { $0 + Text(" · ").foregroundStyle(Theme.faint) + $1 }
