@@ -31,6 +31,8 @@ struct PhoneShell: View {
                 NavigationStack { SearchTab() }
             }
         }
+        // Hold a dragged task over a tab to switch to it.
+        .springLoadingBehavior(.enabled)
         .onChange(of: ui.route) { _, r in if r == .done { tab = .done; ui.route = .week } }
         .sheet(isPresented: $ui.showNewTask) { NewTaskSheet(suffix: ui.newTaskSuffix) }
         .sheet(item: Binding(get: { ui.detail.map(DetailID.init) }, set: { ui.detail = $0?.id })) { TaskDetail(id: $0.id) }

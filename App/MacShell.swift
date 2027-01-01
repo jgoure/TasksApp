@@ -72,24 +72,30 @@ struct Sidebar: View {
         let board = store.board
         List(selection: $ui.route) {
             Section {
-                Label("This Week", systemImage: "calendar")
-                    .badge(board.leftover.count + board.main.count)
-                    .tag(Route.week)
+                DropRow(route: .week, perform: { Drops.perform($0, to: .date(store.today, stretch: false)) }) {
+                    Label("This Week", systemImage: "calendar")
+                }
+                .badge(board.leftover.count + board.main.count)
+                .tag(Route.week)
                 Label("Done", systemImage: "checkmark.circle").tag(Route.done)
             }
             Section("Lists") {
                 ForEach(board.lists, id: \.list.id) { l in
-                    Label(l.list.name, systemImage: "tray")
-                        .badge(l.items.count)
-                        .tag(Route.list(l.list.id))
+                    DropRow(route: .list(l.list.id), perform: { Drops.perform($0, to: .list(l.list.id)) }) {
+                        Label(l.list.name, systemImage: "tray")
+                    }
+                    .badge(l.items.count)
+                    .tag(Route.list(l.list.id))
                 }
             }
             Section("Labels") {
                 ForEach(store.allLabels) { l in
-                    Label {
-                        Text(l.name)
-                    } icon: {
-                        Image(systemName: "circle.fill").foregroundStyle(Palette.color(l.color)).imageScale(.small)
+                    DropRow(route: .label(l.id), perform: { Drops.label($0, l.id) }) {
+                        Label {
+                            Text(l.name)
+                        } icon: {
+                            Image(systemName: "circle.fill").foregroundStyle(Palette.color(l.color)).imageScale(.small)
+                        }
                     }
                     .tag(Route.label(l.id))
                 }
@@ -99,6 +105,22 @@ struct Sidebar: View {
         }
         .listStyle(.sidebar)
         .onChange(of: ui.route) { _, _ in ui.search = ""; ui.sel = nil }
+    }
+}
+
+/// A sidebar row that takes dropped tasks: highlighted while a drag is over it, and opened after a moment's hover.
+struct DropRow<Content: View>: View {
+    let route: Route
+    let perform: ([DropItem]) -> Bool
+    @ViewBuilder var content: Content
+    @State private var targeted = false
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .background(targeted ? Theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 5))
+            .dropDestination(for: DropItem.self) { items, _ in targeted = false; return perform(items) } isTargeted: { targeted = $0 }
+            .springLoaded(targeted) { UIState.shared.route = route }
     }
 }
 
@@ -122,6 +144,13 @@ struct TaskMenuCommands: View {
             item("No Date", "u", top) { Act.noDate() }
             item("Pick Date…", nil, top) { Act.pickDate() }
             item(t?.meta.stretch == true ? "Commit to It Today" : "Make It a Stretch", "s", top && t.map { store.effectiveDay($0) == store.today } == true) { Act.stretch() }
+            Divider()
+            Button("Move Up") { Act.nudge(-1) }
+                .keyboardShortcut(keys ? KeyboardShortcut(.upArrow, modifiers: .option) : nil)
+                .disabled(!open)
+            Button("Move Down") { Act.nudge(1) }
+                .keyboardShortcut(keys ? KeyboardShortcut(.downArrow, modifiers: .option) : nil)
+                .disabled(!open)
             Divider()
             Button("Rename") { Act.rename() }
                 .keyboardShortcut(keys ? KeyboardShortcut(.return, modifiers: []) : nil)

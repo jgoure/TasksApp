@@ -483,6 +483,57 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Text dropped from another app: one task per line, at the drop target.
+    @discardableResult
+    func addLines(_ text: String, at w: Where) -> Int {
+        let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(50)
+        var made: [String] = []
+        for l in lines {
+            var p = QuickParser.parse(l, settings: settings, today: today)
+            switch w {
+            case .date(let d, let s): p.date = d; p.list = nil; p.stretch = s && d == today
+            case .list(let id): p.date = nil; p.list = id; p.stretch = false; p.repeatUnit = nil
+            }
+            if let t = add(p) { made.append(t.id) }
+        }
+        if !made.isEmpty {
+            say((made.count == 1 ? "Added to " : "Added \(made.count) to ") + describe(w)) { [weak self] in self?.remove(made) }
+        }
+        return made.count
+    }
+
+    /// Adds a label to several tasks as one change with one Undo.
+    func addLabel(_ label: String, to ids: [String]) {
+        let items = ids.compactMap { item($0) }.filter { !$0.meta.labels.contains(label) }
+        guard !items.isEmpty else { return }
+        let undo = snapshot(items.map(\.id))
+        let changed = items.map { t -> TaskItem in var n = t; n.meta.labels.append(label); return n }
+        if save(changed) {
+            let name = settings.label(label).name
+            say(items.count == 1 ? "Labeled " + name : "Labeled \(items.count) " + name) { [weak self] in self?.restore(undo) }
+        }
+    }
+
+    /// Move Up / Move Down: swaps a task with its neighbor in the same section (or among its parent's subtasks).
+    func nudge(_ id: String, by d: Int) {
+        guard let t = item(id), !t.done else { return }
+        var sec: [TaskItem]
+        if let p = t.meta.parent {
+            sec = Board.ordered(kids(of: p).filter { !$0.done })
+        } else {
+            sec = sectionItems(place(of: t))
+        }
+        guard let i = sec.firstIndex(where: { $0.id == id }), sec.indices.contains(i + d) else { return }
+        sec.swapAt(i, i + d)
+        var batch: [TaskItem] = []
+        for (k, x) in sec.enumerated() {
+            var y = x
+            y.meta.order = k + 1
+            if y != item(x.id) { batch.append(y) }
+        }
+        save(batch)
+    }
+
     func skip(_ id: String) {
         guard let t = item(id), let rule = t.repeatRule else { return }
         var n = t

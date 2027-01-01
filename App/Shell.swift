@@ -45,6 +45,7 @@ enum Act {
         if t.due != nil || store.effectiveDay(t) != nil { away(t.id, work) } else { work() }
     }
     static func stretch() { guard let t = topTarget else { return }; store.toggleStretch(t.id) }
+    static func nudge(_ d: Int) { guard let t = target else { return }; store.nudge(t.id, by: d) }
 
     /// Mac: the add box at the top of the week. iPhone: the New Task sheet.
     static func newTask() {
@@ -63,7 +64,7 @@ enum Act {
         let idx = ui.sel.flatMap { ids.firstIndex(of: $0) }
         if p.key == .downArrow { ui.sel = ids.isEmpty ? nil : ids[min((idx ?? -1) + 1, ids.count - 1)]; return .handled }
         if p.key == .upArrow { ui.sel = ids.isEmpty ? nil : ids[max((idx ?? ids.count) - 1, 0)]; return .handled }
-        if p.key == .escape { ui.sel = nil; return .handled }
+        if p.key == .escape { ui.sel = nil; ui.selected = []; return .handled }
         guard target != nil else { return .ignored }
         switch p.key {
         case .space: done(); return .handled

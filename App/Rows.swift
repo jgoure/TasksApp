@@ -15,6 +15,13 @@ final class UIState: ObservableObject {
     /// Open tasks top to bottom on the page showing, for the keyboard and for picking the next selection.
     var order: [String] = []
     @Published var sel: String? = nil
+    /// Extra tasks picked with Command- or Shift-click (Mac), dragged together with `sel`.
+    @Published var selected: Set<String> = []
+    var allSelected: Set<String> { selected.union(sel.map { [$0] } ?? []) }
+    /// The tasks being dragged, so drop targets can name what will happen. Cleared on drop.
+    @Published var dragging: [String]? = nil
+    /// The row a drag is over, so its section doesn't light up as well: one highlighted target at a time.
+    @Published var dropRow: String? = nil
     @Published var renaming: String? = nil
     @Published var datePick: String? = nil
     @Published var subFor: String? = nil
@@ -73,7 +80,7 @@ struct TaskRow: View {
     @State private var draft = ""
     @FocusState private var editing: Bool
 
-    private var selected: Bool { !plain && ui.sel == t.id }
+    private var selected: Bool { !plain && (ui.sel == t.id || ui.selected.contains(t.id)) }
 
     var body: some View {
         let labels = t.meta.labels.map { store.settings.label($0) }
@@ -144,13 +151,12 @@ struct TaskRow: View {
             ui.detail = t.id
             #else
             guard !t.done else { return }
-            if ui.sel == t.id { ui.renaming = t.id } else { ui.renaming = nil; ui.sel = t.id }
+            click()
             #endif
         }
-        #if os(macOS)
-        // On iPhone a long press is for dragging; the … button opens the menu there.
+        // On iPhone, press and hold lifts the task to drag it; holding and letting go without moving shows this menu.
         .contextMenu { TaskMenu(t: t) }
-        #else
+        #if os(iOS)
         .modifier(TwoStageSwipe(t: t, enabled: !plain))
         #endif
 
@@ -159,20 +165,56 @@ struct TaskRow: View {
         } else if droppable {
             // The gap opens above this row: a drop here lands before it.
             VStack(spacing: 0) {
-                DropSlot(open: dropTargeted)
-                core.draggable(t.id)
+                DropSlot(target: store.place(of: t), open: dropTargeted)
+                drag(core)
             }
             .contentShape(Rectangle())
-            .dropDestination(for: String.self) { ids, _ in
+            .dropDestination(for: DropItem.self) { items, _ in
                 dropTargeted = false
-                guard let id = ids.first, id != t.id else { return false }
-                withAnimation(DropSlot.motion) { store.move(id, to: store.place(of: t), before: t.id) }
-                return true
-            } isTargeted: { dropTargeted = $0 }
+                return Drops.perform(items, to: store.place(of: t), before: t.id)
+            } isTargeted: { on in
+                dropTargeted = on
+                if on { ui.dropRow = t.id } else if ui.dropRow == t.id { ui.dropRow = nil }
+            }
         } else {
-            core.draggable(t.id)
+            drag(core)
         }
     }
+
+    private func drag<V: View>(_ v: V) -> some View {
+        v.draggable(Drops.payload(t)) {
+            let sel = UIState.shared.allSelected
+            DragCard(title: t.title, count: sel.count > 1 && sel.contains(t.id) ? sel.count : 1)
+        }
+        .accessibilityAction(named: "Move Up") { store.nudge(t.id, by: -1) }
+        .accessibilityAction(named: "Move Down") { store.nudge(t.id, by: 1) }
+    }
+
+    #if os(macOS)
+    /// Click selects (a second click renames), Command-click adds or removes, Shift-click selects a run.
+    private func click() {
+        let mods = NSEvent.modifierFlags
+        if mods.contains(.command) {
+            ui.renaming = nil
+            if ui.allSelected.contains(t.id) {
+                ui.selected.remove(t.id)
+                if ui.sel == t.id { ui.sel = ui.selected.first; if let s = ui.sel { ui.selected.remove(s) } }
+            } else {
+                if let s = ui.sel { ui.selected.insert(s) }
+                ui.sel = t.id
+            }
+        } else if mods.contains(.shift), let anchor = ui.sel, let a = ui.order.firstIndex(of: anchor), let b = ui.order.firstIndex(of: t.id) {
+            ui.renaming = nil
+            ui.selected = Set(ui.order[min(a, b)...max(a, b)]).subtracting([anchor])
+        } else if ui.sel == t.id && ui.selected.isEmpty {
+            ui.renaming = t.id
+        } else {
+            ui.renaming = nil
+            ui.selected = []
+            ui.sel = t.id
+        }
+    }
+    #endif
 
     /// The second line: label names in their colors, then time, day, repeat and how often it was pushed back.
     private func details(_ labels: [LabelDef]) -> Text? {
@@ -338,29 +380,5 @@ struct ToastView: View {
         .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
         .foregroundStyle(Theme.ink)
         .padding(.horizontal, 12).padding(.bottom, 12)
-    }
-}
-
-/// An empty, row-sized gap that opens where a dragged task will land; the rows around it slide apart.
-struct DropSlot: View {
-    let open: Bool
-    static let motion = Animation.spring(response: 0.28, dampingFraction: 0.82)
-    #if os(macOS)
-    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 26
-    #else
-    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 40
-    #endif
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: 7)
-            .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-            .foregroundStyle(Theme.accent.opacity(0.55))
-            .background(Theme.accentSoft.opacity(0.6), in: RoundedRectangle(cornerRadius: 7))
-            .padding(.vertical, 2)
-            .frame(height: open ? height : 0)
-            .opacity(open ? 1 : 0)
-            .clipped()
-            .animation(DropSlot.motion, value: open)
-            .allowsHitTesting(false)
     }
 }

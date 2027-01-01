@@ -9,6 +9,9 @@ struct SectionBox<Content: View>: View {
     var compact = false
     @ViewBuilder var content: Content
     @State private var targeted = false
+    @ObservedObject private var ui = UIState.shared
+    /// Only when the drag isn't over one of this section's rows.
+    private var lit: Bool { targeted && ui.dropRow == nil }
 
     var body: some View {
         let box = VStack(alignment: .leading, spacing: 1) {
@@ -24,18 +27,16 @@ struct SectionBox<Content: View>: View {
             .accessibilityAddTraits(.isHeader)
             content
             // Dropped on the section itself (not a row): it goes to the end.
-            if drop != nil { DropSlot(open: targeted) }
+            if let drop { DropSlot(target: drop, open: lit) }
         }
         .padding(.vertical, compact ? 0 : 3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(targeted ? Theme.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+        .background(lit ? Theme.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 9))
         .contentShape(Rectangle())
         if let drop {
-            box.dropDestination(for: String.self) { ids, _ in
-                guard let id = ids.first else { return false }
+            box.dropDestination(for: DropItem.self) { items, _ in
                 targeted = false
-                withAnimation(DropSlot.motion) { Store.shared.move(id, to: drop) }
-                return true
+                return Drops.perform(items, to: drop)
             } isTargeted: { targeted = $0 }
         } else {
             box
@@ -89,6 +90,7 @@ struct WeekView: View {
                 }
                 .padding(.horizontal, 6).padding(.bottom, 60)
             }
+            .autoScrollWhileDragging()
             .taskKeys(board.flatIDs)
         }
     }
@@ -120,17 +122,15 @@ struct WeekView: View {
             }
             .padding(.horizontal, 9).padding(.vertical, 2)
             rows(board.stretch, board)
-            DropSlot(open: stretchTargeted)
+            DropSlot(target: .date(board.today, stretch: true), open: stretchTargeted && ui.dropRow == nil)
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(stretchTargeted ? Theme.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+        .background(stretchTargeted && ui.dropRow == nil ? Theme.accentSoft : Color.clear, in: RoundedRectangle(cornerRadius: 9))
         .contentShape(Rectangle())
-        .dropDestination(for: String.self) { ids, _ in
-            guard let id = ids.first else { return false }
+        .dropDestination(for: DropItem.self) { items, _ in
             stretchTargeted = false
-            withAnimation(DropSlot.motion) { store.move(id, to: .date(board.today, stretch: true)) }
-            return true
+            return Drops.perform(items, to: .date(board.today, stretch: true))
         } isTargeted: { stretchTargeted = $0 }
     }
 

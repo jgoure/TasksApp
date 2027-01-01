@@ -22,6 +22,7 @@ struct ListPage: View {
                 }
                 .padding(.horizontal, 6).padding(.bottom, 60)
             }
+            .autoScrollWhileDragging()
             .taskKeys(board.ids(items))
         }
     }
@@ -51,6 +52,8 @@ struct LabelPage: View {
                 .padding(.horizontal, 6).padding(.bottom, 60)
             }
             .taskKeys(board.ids(items))
+            // Dropping tasks here gives them this label.
+            .dropDestination(for: DropItem.self) { items, _ in Drops.label(items, id) }
         }
     }
 
