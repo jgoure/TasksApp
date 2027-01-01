@@ -42,7 +42,7 @@ struct TaskRow: View {
             Capsule().fill(labels.first.map { Palette.color($0.color) } ?? Color.clear).frame(width: 3).padding(.vertical, 1)
             Button { store.toggleDone(t.id) } label: {
                 Image(systemName: t.done ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: fs(15)))
+                    .font(.title3)
                     .foregroundStyle(t.done ? Theme.accent.opacity(0.7) : Theme.faint)
                     .contentShape(Rectangle())
             }
@@ -51,7 +51,7 @@ struct TaskRow: View {
             if ui.renaming == t.id && !plain {
                 TextField("", text: $draft)
                     .textFieldStyle(.plain)
-                    .font(.system(size: fs(13)))
+                    .font(.body)
                     .focused($editing)
                     .onAppear { draft = t.title; editing = true }
                     .onSubmit { store.rename(t.id, draft); ui.renaming = nil }
@@ -61,7 +61,7 @@ struct TaskRow: View {
                     #endif
             } else {
                 Text(t.title)
-                    .font(.system(size: fs(13)))
+                    .font(.body)
                     .strikethrough(t.done, color: Theme.faint)
                     .foregroundStyle(t.done ? Theme.faint : Theme.ink)
                     .lineLimit(3)
@@ -70,7 +70,7 @@ struct TaskRow: View {
             chips(labels)
             if !t.done || !plain {
                 Menu { TaskMenu(t: t) } label: {
-                    Image(systemName: "ellipsis").font(.system(size: fs(12), weight: .semibold)).foregroundStyle(Theme.muted)
+                    Image(systemName: "ellipsis").font(.callout.weight(.semibold)).foregroundStyle(Theme.muted)
                         #if os(macOS)
                         .frame(width: 18, height: 16)
                         #else
@@ -129,14 +129,14 @@ struct TaskRow: View {
         if labels.count > 1 {
             HStack(spacing: 2) { ForEach(labels.dropFirst()) { l in Circle().fill(Palette.color(l.color)).frame(width: 6, height: 6) } }
         }
-        if let tm = t.timeText, !t.done { Text(tm).font(.system(size: fs(11), design: .monospaced)).foregroundStyle(Theme.muted) }
-        if showDay, let d = t.due { Text(Days.rel(d, today: store.today)).font(.system(size: fs(11))).foregroundStyle(Theme.muted) }
+        if let tm = t.timeText, !t.done { Text(tm).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.muted) }
+        if showDay, let d = t.due { Text(Days.rel(d, today: store.today)).font(.subheadline).foregroundStyle(Theme.muted) }
         if t.repeatRule != nil && !t.done {
-            Image(systemName: "repeat").font(.system(size: fs(10), weight: .semibold)).foregroundStyle(Theme.faint).help("Repeats " + (t.repeatRule?.label ?? ""))
+            Image(systemName: "repeat").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint).help("Repeats " + (t.repeatRule?.label ?? ""))
         }
         if t.meta.slips > 0 && !t.done {
             Text("↻\(t.meta.slips)")
-                .font(.system(size: fs(10), weight: .semibold, design: .monospaced))
+                .font(.caption.monospacedDigit().weight(.semibold))
                 .foregroundStyle(Theme.warnInk)
                 .padding(.horizontal, 4).padding(.vertical, 1)
                 .background(Theme.warnSoft, in: Capsule())
@@ -208,11 +208,11 @@ struct QuickAddBar: View {
             HStack(spacing: 6) {
                 TextField("Add a task…", text: $text)
                     .textFieldStyle(.plain)
-                    .font(.system(size: fs(13)))
+                    .font(.body)
                     .focused($focused)
                     .onSubmit(submit)
                 Button(action: submit) {
-                    Text("Add").font(.system(size: fs(12), weight: .semibold)).foregroundStyle(Theme.accentInk)
+                    Text("Add").font(.callout.weight(.semibold)).foregroundStyle(Theme.accentInk)
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Theme.accent.opacity(text.trimmingCharacters(in: .whitespaces).isEmpty ? 0.45 : 1), in: RoundedRectangle(cornerRadius: 6))
                 }
@@ -222,7 +222,7 @@ struct QuickAddBar: View {
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 9))
             .overlay(RoundedRectangle(cornerRadius: 9).stroke(focused ? Theme.accent : Theme.line, lineWidth: 1))
             if showHint {
-                Text(hint).font(.system(size: fs(11))).foregroundStyle(Theme.muted).lineLimit(1).padding(.leading, 4)
+                Text(hint).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1).padding(.leading, 4)
             }
         }
         .onChange(of: ui.focusAdd) { _, _ in focused = true }
@@ -250,9 +250,9 @@ struct SubtaskField: View {
     var body: some View {
         TextField("Subtask… (Return to add, Esc to finish)", text: $text)
             .textFieldStyle(.plain)
-            .font(.system(size: fs(13)))
+            .font(.body)
             .focused($focused)
-            .padding(.leading, 52).padding(.vertical, fs(4))
+            .padding(.leading, 52).padding(.vertical, 4)
             .onAppear { focused = true }
             .onSubmit {
                 let v = text.trimmingCharacters(in: .whitespaces)
@@ -272,10 +272,10 @@ struct ToastView: View {
     let toast: Toast
     var body: some View {
         HStack(spacing: 10) {
-            Text(toast.text).font(.system(size: fs(12))).lineLimit(2)
+            Text(toast.text).font(.callout).lineLimit(2)
             if let undo = toast.undo {
                 Button("Undo") { undo(); Store.shared.toast = nil }
-                    .buttonStyle(.plain).font(.system(size: fs(12), weight: .bold)).foregroundStyle(Theme.accent)
+                    .buttonStyle(.plain).font(.callout.weight(.bold)).foregroundStyle(Theme.accent)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
@@ -292,9 +292,9 @@ struct DropSlot: View {
     let open: Bool
     static let motion = Animation.spring(response: 0.28, dampingFraction: 0.82)
     #if os(macOS)
-    private var height: CGFloat { fs(26) }
+    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 26
     #else
-    private var height: CGFloat { fs(33) }
+    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 40
     #endif
 
     var body: some View {

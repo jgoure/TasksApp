@@ -12,8 +12,8 @@ struct SectionBox<Content: View>: View {
     var body: some View {
         let box = VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(title).font(.system(size: fs(13), weight: .bold, design: .rounded)).foregroundStyle(accent ? Theme.accent : (dim ? Theme.faint : Theme.ink))
-                if let sub { Text(sub).font(.system(size: fs(11))).foregroundStyle(Theme.faint) }
+                Text(title).font(.body.weight(.bold)).foregroundStyle(accent ? Theme.accent : (dim ? Theme.faint : Theme.ink))
+                if let sub { Text(sub).font(.subheadline).foregroundStyle(Theme.faint) }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 9).padding(.top, 3).padding(.bottom, 1)
@@ -68,12 +68,12 @@ struct MainView: View {
                             }
                         }
                         if !board.later.isEmpty {
-                            Text("LATER").font(.system(size: fs(10), weight: .bold)).kerning(1).foregroundStyle(Theme.faint).padding(.leading, 9).padding(.top, 6)
+                            Text("LATER").font(.caption.weight(.bold)).kerning(1).foregroundStyle(Theme.faint).padding(.leading, 9).padding(.top, 6)
                             ForEach(board.later, id: \.week) { w in
                                 SectionBox(title: "Week of " + Days.fmt(w.week, "MMM d")) { rows(w.items, board, showDay: true, droppable: false) }
                             }
                         }
-                        Text("NO DATE").font(.system(size: fs(10), weight: .bold)).kerning(1).foregroundStyle(Theme.faint).padding(.leading, 9).padding(.top, 6)
+                        Text("NO DATE").font(.caption.weight(.bold)).kerning(1).foregroundStyle(Theme.faint).padding(.leading, 9).padding(.top, 6)
                         ForEach(board.lists, id: \.list.id) { l in
                             SectionBox(title: l.list.name, drop: .list(l.list.id), dim: l.items.isEmpty) { rows(l.items, board) }
                         }
@@ -106,17 +106,17 @@ struct MainView: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("Tasks").font(.system(size: fs(19), weight: .heavy, design: .rounded))
-            Text(Days.fmt(store.today, "EEE, MMM d")).font(.system(size: fs(12))).foregroundStyle(Theme.muted)
+            Text("Tasks").font(.title2.weight(.bold))
+            Text(Days.fmt(store.today, "EEE, MMM d")).font(.callout).foregroundStyle(Theme.muted)
             Spacer()
             #if os(macOS)
             Button { pinned.toggle(); MacWindow.apply(pinned: pinned) } label: {
-                Image(systemName: pinned ? "pin.fill" : "pin").font(.system(size: fs(11))).foregroundStyle(pinned ? Theme.accent : Theme.muted)
+                Image(systemName: pinned ? "pin.fill" : "pin").font(.subheadline).foregroundStyle(pinned ? Theme.accent : Theme.muted)
             }
             .buttonStyle(.plain).help(pinned ? "Stop keeping this window on top" : "Keep this window on top")
             #endif
             Button("Labels") { showLabels = true }
-                .buttonStyle(.plain).font(.system(size: fs(12), weight: .medium)).foregroundStyle(Theme.muted)
+                .buttonStyle(.plain).font(.callout.weight(.medium)).foregroundStyle(Theme.muted)
         }
         #if os(macOS)
         .padding(.leading, 78).padding(.trailing, 12).padding(.top, 7).padding(.bottom, 9)
@@ -128,9 +128,9 @@ struct MainView: View {
     private var denied: some View {
         VStack(spacing: 10) {
             Spacer()
-            Text("Tasks needs access to Reminders").font(.system(size: fs(15), weight: .bold, design: .rounded))
+            Text("Tasks needs access to Reminders").font(.title3.weight(.bold))
             Text("Your tasks live in the \"Tasks\" list in Reminders. Turn on access for Tasks under Privacy & Security → Reminders, then come back.")
-                .font(.system(size: fs(12))).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                .font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             #if os(macOS)
             Button("Open Privacy Settings") {
                 if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders") { NSWorkspace.shared.open(u) }
@@ -138,7 +138,7 @@ struct MainView: View {
             #else
             Button("Open Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
             #endif
-            Button("Try again") { Task { await store.reload() } }.buttonStyle(.plain).font(.system(size: fs(12))).foregroundStyle(Theme.accent)
+            Button("Try again") { Task { await store.reload() } }.buttonStyle(.plain).font(.callout).foregroundStyle(Theme.accent)
             Spacer()
         }
         .padding(24)
@@ -158,14 +158,14 @@ struct MainView: View {
         SectionBox(title: "Today", sub: Days.fmt(board.today, "EEE M/d"), drop: .date(board.today, stretch: false), accent: true) {
             rows(board.main, board)
             if board.main.isEmpty && board.stretch.isEmpty {
-                Text("Nothing yet. Add something above.").font(.system(size: fs(12))).foregroundStyle(Theme.faint).padding(.leading, 9).padding(.vertical, 3)
+                Text("Nothing yet. Add something above.").font(.callout).foregroundStyle(Theme.faint).padding(.leading, 9).padding(.vertical, 3)
             }
         }
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 6) {
-                Text("stretch").font(.system(size: fs(10), weight: .semibold)).kerning(0.6).foregroundStyle(Theme.faint)
+                Text("stretch").font(.caption.weight(.semibold)).kerning(0.6).foregroundStyle(Theme.faint)
                 Rectangle().fill(Theme.line).frame(height: 1).overlay(Rectangle().stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 3])).foregroundStyle(Theme.faint.opacity(0.6)).frame(height: 1))
-                Text("if there's time").font(.system(size: fs(10))).foregroundStyle(Theme.faint)
+                Text("if there's time").font(.caption).foregroundStyle(Theme.faint)
             }
             .padding(.horizontal, 9).padding(.vertical, 2)
             rows(board.stretch, board)
@@ -187,12 +187,12 @@ struct MainView: View {
     @ViewBuilder private func review(_ board: Board) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("Left over").font(.system(size: fs(13), weight: .bold, design: .rounded)).foregroundStyle(Theme.warnInk)
-                Text("\(board.leftover.count) to review").font(.system(size: fs(11))).foregroundStyle(Theme.warnInk.opacity(0.8))
+                Text("Left over").font(.body.weight(.bold)).foregroundStyle(Theme.warnInk)
+                Text("\(board.leftover.count) to review").font(.subheadline).foregroundStyle(Theme.warnInk.opacity(0.8))
                 Spacer()
                 if board.leftover.count > 1 {
                     Button("All to today") { board.leftover.forEach { store.move($0.id, to: .date(board.today, stretch: false), quiet: true) } }
-                        .buttonStyle(.plain).font(.system(size: fs(11), weight: .semibold)).foregroundStyle(Theme.warnInk)
+                        .buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warnInk)
                 }
             }
             .padding(.horizontal, 9)
@@ -221,7 +221,7 @@ struct MainView: View {
     }
 
     private func pillLabel(_ s: String) -> some View {
-        Text(s).font(.system(size: fs(11), weight: .medium)).foregroundStyle(Theme.ink)
+        Text(s).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
             .padding(.horizontal, 7).padding(.vertical, 3)
             .background(Theme.surface, in: Capsule())
             .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
@@ -239,7 +239,7 @@ struct MainView: View {
         }
         // Earlier days and search both live on the History screen.
         Button(dd.count > 1 ? "Earlier days" : "Search history") { showHistory = true }
-            .buttonStyle(.plain).font(.system(size: fs(11))).foregroundStyle(Theme.muted)
+            .buttonStyle(.plain).font(.subheadline).foregroundStyle(Theme.muted)
             .padding(.leading, 9)
     }
 
@@ -283,7 +283,7 @@ struct DateSheet: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(spacing: 10) {
-            Text(Store.shared.item(id)?.title ?? "").font(.system(size: fs(13), weight: .semibold)).lineLimit(2)
+            Text(Store.shared.item(id)?.title ?? "").font(.body.weight(.semibold)).lineLimit(2)
             DatePicker("", selection: $date, in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
                 .datePickerStyle(.graphical).labelsHidden()
             HStack {
@@ -309,7 +309,7 @@ struct LabelsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Labels").font(.system(size: fs(16), weight: .bold, design: .rounded))
+                Text("Labels").font(.title3.weight(.bold))
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
@@ -319,7 +319,7 @@ struct LabelsView: View {
                 Button("Add", action: add).disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             Text("Type #name at the end of a task to label it. The first label colors the task's edge.")
-                .font(.system(size: fs(11))).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .frame(minWidth: 320, idealWidth: 360)
@@ -346,12 +346,12 @@ struct LabelRow: View {
             HStack(spacing: 8) {
                 Button { picking.toggle() } label: { Circle().fill(Palette.color(label.color)).frame(width: 14, height: 14) }
                     .buttonStyle(.plain).help("Change color")
-                TextField("Name", text: $name).textFieldStyle(.plain).font(.system(size: fs(13))).onSubmit(commit)
-                Text("#" + label.id).font(.system(size: fs(11), design: .monospaced)).foregroundStyle(Theme.faint)
+                TextField("Name", text: $name).textFieldStyle(.plain).font(.body).onSubmit(commit)
+                Text("#" + label.id).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.faint)
                 Button(confirming ? "Really remove?" : "Remove") {
                     if confirming { Store.shared.removeLabel(label.id) } else { confirming = true }
                 }
-                .buttonStyle(.plain).font(.system(size: fs(11), weight: confirming ? .bold : .regular))
+                .buttonStyle(.plain).font(.subheadline.weight((confirming ? .bold : .regular)))
                 .foregroundStyle(confirming ? Palette.color("red") : Theme.muted)
             }
             if picking {

@@ -25,17 +25,17 @@ struct HistoryView: View {
         let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("History").font(.system(size: fs(16), weight: .bold, design: .rounded))
-                Text("\(all.reduce(0) { $0 + $1.items.count }) \(searching ? "found" : "done")").font(.system(size: fs(11))).foregroundStyle(Theme.faint)
+                Text("History").font(.title3.weight(.bold))
+                Text("\(all.reduce(0) { $0 + $1.items.count }) \(searching ? "found" : "done")").font(.subheadline).foregroundStyle(Theme.faint)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: fs(11))).foregroundStyle(Theme.faint)
-                TextField("Search everything you've finished", text: $query).textFieldStyle(.plain).font(.system(size: fs(12)))
+                Image(systemName: "magnifyingglass").font(.subheadline).foregroundStyle(Theme.faint)
+                TextField("Search everything you've finished", text: $query).textFieldStyle(.plain).font(.callout)
                 if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: fs(11))).foregroundStyle(Theme.faint) }
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").font(.subheadline).foregroundStyle(Theme.faint) }
                         .buttonStyle(.plain).help("Clear search")
                 }
             }
@@ -44,7 +44,7 @@ struct HistoryView: View {
             .padding(.horizontal, 12).padding(.bottom, 6)
             if all.isEmpty {
                 Spacer()
-                Text(query.isEmpty ? "Nothing finished yet." : "Nothing finished matches.").font(.system(size: fs(12))).foregroundStyle(Theme.faint)
+                Text(query.isEmpty ? "Nothing finished yet." : "Nothing finished matches.").font(.callout).foregroundStyle(Theme.faint)
                 Spacer()
             } else {
                 ScrollView {
@@ -77,12 +77,12 @@ struct HistoryView: View {
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: fs(9), weight: .bold)).foregroundStyle(Theme.faint)
+                        .font(.caption2.weight(.bold)).foregroundStyle(Theme.faint)
                         .rotationEffect(.degrees(open ? 90 : 0))
                         .frame(width: 10)
-                    Text(title(day, today: today)).font(.system(size: fs(13), weight: .bold, design: .rounded))
+                    Text(title(day, today: today)).font(.body.weight(.bold))
                         .foregroundStyle(open ? Theme.ink : Theme.muted)
-                    Text("\(items.count) done").font(.system(size: fs(11))).foregroundStyle(Theme.faint)
+                    Text("\(items.count) done").font(.subheadline).foregroundStyle(Theme.faint)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 9).padding(.vertical, 3)

@@ -202,15 +202,6 @@ struct AppSettings: Codable, Equatable {
     }
 }
 
-/// Font size: the Mac sizes, a step larger on iPhone and iPad where text is read at arm's length.
-func fs(_ s: CGFloat) -> CGFloat {
-    #if os(macOS)
-    return s
-    #else
-    return (s * 1.27).rounded()
-    #endif
-}
-
 // MARK: - Colors
 
 extension Color {
@@ -233,18 +224,30 @@ extension Color {
     }
 }
 
+/// System colors, so the app follows the platform's light and dark appearance, Increase Contrast and the user's accent.
+/// Text uses the system text styles (`.body`, `.subheadline`…), which also follow Dynamic Type.
 enum Theme {
-    static let bg = Color(light: 0xEDF0F4, dark: 0x0F1318)
-    static let surface = Color(light: 0xFFFFFF, dark: 0x171C23)
-    static let ink = Color(light: 0x18202B, dark: 0xE6EAF0)
-    static let muted = Color(light: 0x5E6877, dark: 0x9AA4B2)
-    static let faint = Color(light: 0x97A0AD, dark: 0x687280)
-    static let line = Color(light: 0xDCE1E8, dark: 0x29303A)
+    #if os(macOS)
+    static let bg = Color(nsColor: .windowBackgroundColor)
+    static let surface = Color(nsColor: .controlBackgroundColor)
+    static let line = Color(nsColor: .separatorColor)
+    static let faint = Color(nsColor: .tertiaryLabelColor)
+    #else
+    static let bg = Color(uiColor: .systemGroupedBackground)
+    static let surface = Color(uiColor: .secondarySystemGroupedBackground)
+    static let line = Color(uiColor: .separator)
+    static let faint = Color(uiColor: .tertiaryLabel)
+    #endif
+    static let ink = Color.primary
+    static let muted = Color.secondary
+    /// The app's tint. Matches the AccentColor asset; spelled out here because the widget has no asset catalog.
     static let accent = Color(light: 0x2F55D4, dark: 0x7C9BFF)
-    static let accentInk = Color(light: 0xFFFFFF, dark: 0x0F1318)
-    static let accentSoft = Color(light: 0xE3E9FB, dark: 0x1E2840)
-    static let warnSoft = Color(light: 0xFFF2DE, dark: 0x2E2414)
-    static let warnInk = Color(light: 0x8A5300, dark: 0xF0C27A)
+    static let accentInk = Color.white
+    static let accentSoft = accent.opacity(0.14)
+    static let warn = Color.orange
+    static let warnSoft = Color.orange.opacity(0.13)
+    /// System orange is too light to read as text on white, so text uses a deeper shade of it.
+    static let warnInk = Color(light: 0x9A5800, dark: 0xFFB340)
 }
 
 enum Palette {

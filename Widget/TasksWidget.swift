@@ -39,7 +39,7 @@ struct TodayProvider: TimelineProvider {
 struct CheckStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle")
-            .font(.system(size: fs(15)))
+            .font(.title3)
             .foregroundStyle(configuration.isOn ? Theme.accent : Theme.faint)
             .contentShape(Rectangle())
     }
@@ -64,30 +64,30 @@ struct TodayWidgetView: View {
         let hidden = e.main.count + e.stretch.count - main.count - stretch.count
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .center, spacing: 5) {
-                Text("Today").font(.system(size: fs(14), weight: .heavy, design: .rounded)).foregroundStyle(Theme.accent)
+                Text("Today").font(.headline.weight(.bold)).foregroundStyle(Theme.accent)
                 if family != .systemSmall {
-                    Text(summary).font(.system(size: fs(11))).foregroundStyle(e.leftover > 0 ? Theme.warnInk : Theme.faint).lineLimit(1)
+                    Text(summary).font(.subheadline).foregroundStyle(e.leftover > 0 ? Theme.warnInk : Theme.faint).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Link(destination: URL(string: "tasks://add")!) {
-                    Image(systemName: "plus.circle.fill").font(.system(size: fs(19))).foregroundStyle(Theme.accent)
+                    Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(Theme.accent)
                 }
             }
             .padding(.bottom, 1)
             if !e.granted {
-                Text("Open Tasks once to let it use Reminders.").font(.system(size: fs(12))).foregroundStyle(Theme.muted)
+                Text("Open Tasks once to let it use Reminders.").font(.callout).foregroundStyle(Theme.muted)
             } else if main.isEmpty && stretch.isEmpty {
-                Text(e.doneToday > 0 ? "All done for today." : "Nothing for today yet.").font(.system(size: fs(12))).foregroundStyle(Theme.muted)
+                Text(e.doneToday > 0 ? "All done for today." : "Nothing for today yet.").font(.callout).foregroundStyle(Theme.muted)
             } else {
                 ForEach(main) { row($0) }
                 if !stretch.isEmpty {
                     HStack(spacing: 5) {
-                        Text("stretch").font(.system(size: fs(9), weight: .semibold)).foregroundStyle(Theme.faint)
+                        Text("stretch").font(.caption2.weight(.semibold)).foregroundStyle(Theme.faint)
                         Rectangle().fill(Theme.line).frame(height: 1)
                     }
                     ForEach(stretch) { row($0) }
                 }
-                if hidden > 0 { Text("+\(hidden) more").font(.system(size: fs(10))).foregroundStyle(Theme.faint) }
+                if hidden > 0 { Text("+\(hidden) more").font(.caption).foregroundStyle(Theme.faint) }
             }
             Spacer(minLength: 0)
         }
@@ -107,9 +107,9 @@ struct TodayWidgetView: View {
         HStack(spacing: 6) {
             Capsule().fill(t.meta.labels.first.map { Palette.color(e.settings.label($0).color) } ?? Color.clear).frame(width: 3, height: 14)
             Toggle(isOn: false, intent: CompleteTaskIntent(id: t.id)) { EmptyView() }.toggleStyle(CheckStyle())
-            Text(t.title).font(.system(size: fs(12.5))).lineLimit(1)
+            Text(t.title).font(.callout).lineLimit(1)
             Spacer(minLength: 0)
-            if t.repeatRule != nil { Image(systemName: "repeat").font(.system(size: fs(9))).foregroundStyle(Theme.faint) }
+            if t.repeatRule != nil { Image(systemName: "repeat").font(.caption2).foregroundStyle(Theme.faint) }
         }
     }
 }

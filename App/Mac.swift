@@ -135,40 +135,40 @@ struct MenuBarView: View {
             QuickAddBar(showHint: true)
             if !b.leftover.isEmpty {
                 Text("\(b.leftover.count) left over from earlier. Open Tasks to review.")
-                    .font(.system(size: fs(11))).foregroundStyle(Theme.warnInk)
+                    .font(.subheadline).foregroundStyle(Theme.warnInk)
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.warnSoft, in: RoundedRectangle(cornerRadius: 7))
             }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("Today").font(.system(size: fs(13), weight: .bold, design: .rounded)).foregroundStyle(Theme.accent)
-                Text(Days.fmt(b.today, "EEE M/d")).font(.system(size: fs(11))).foregroundStyle(Theme.faint)
+                Text("Today").font(.body.weight(.bold)).foregroundStyle(Theme.accent)
+                Text(Days.fmt(b.today, "EEE M/d")).font(.subheadline).foregroundStyle(Theme.faint)
             }
             .padding(.leading, 6).padding(.top, 2)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(main) { TaskRow(t: $0, plain: true) }
                 if main.isEmpty && stretch.isEmpty {
-                    Text("Nothing for today.").font(.system(size: fs(12))).foregroundStyle(Theme.faint).padding(.leading, 6).padding(.vertical, 3)
+                    Text("Nothing for today.").font(.callout).foregroundStyle(Theme.faint).padding(.leading, 6).padding(.vertical, 3)
                 }
                 if !stretch.isEmpty {
                     HStack(spacing: 6) {
-                        Text("stretch").font(.system(size: fs(10), weight: .semibold)).foregroundStyle(Theme.faint)
+                        Text("stretch").font(.caption.weight(.semibold)).foregroundStyle(Theme.faint)
                         Rectangle().fill(Theme.line).frame(height: 1)
                     }
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     ForEach(stretch) { TaskRow(t: $0, plain: true) }
                 }
-                if hidden > 0 { Text("+\(hidden) more").font(.system(size: fs(11))).foregroundStyle(Theme.faint).padding(.leading, 6) }
+                if hidden > 0 { Text("+\(hidden) more").font(.subheadline).foregroundStyle(Theme.faint).padding(.leading, 6) }
             }
             Divider()
             HStack {
                 Button("Open Tasks") { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
                 Spacer()
-                Text("⌃⌥Space adds from anywhere").font(.system(size: fs(10))).foregroundStyle(Theme.faint)
+                Text("⌃⌥Space adds from anywhere").font(.caption).foregroundStyle(Theme.faint)
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
             }
-            .buttonStyle(.plain).font(.system(size: fs(12), weight: .medium)).foregroundStyle(Theme.accent)
+            .buttonStyle(.plain).font(.callout.weight(.medium)).foregroundStyle(Theme.accent)
             .padding(.horizontal, 4)
         }
         .padding(10)
