@@ -291,12 +291,53 @@ final class Store: ObservableObject {
     }
     @discardableResult private func save(_ t: TaskItem) -> Bool { save([t]) }
 
-    private func create(_ t: TaskItem, repeatUnit: String? = nil) -> TaskItem? {
+    /// What Undo needs to put tasks back, including the repeat and alerts Reminders keeps outside TaskItem.
+    /// (Moving a task to an undated list clears both, so saving the old TaskItem alone can't restore them.)
+    struct Snap {
+        var item: TaskItem
+        var rules: [EKRecurrenceRule]
+        var alarms: [EKAlarm]
+    }
+
+    func snapshot(_ ids: [String]) -> [Snap] {
+        ids.compactMap { id in
+            guard let t = item(id), let r = refs[id] else { return nil }
+            return Snap(item: t,
+                        rules: (r.recurrenceRules ?? []).compactMap { $0.copy() as? EKRecurrenceRule },
+                        alarms: (r.alarms ?? []).compactMap { $0.copy() as? EKAlarm })
+        }
+    }
+
+    private static func apply(_ s: Snap, to r: EKReminder) {
+        for x in r.recurrenceRules ?? [] { r.removeRecurrenceRule(x) }
+        for x in s.rules { r.addRecurrenceRule(x.copy() as! EKRecurrenceRule) }
+        for a in r.alarms ?? [] { r.removeAlarm(a) }
+        for a in s.alarms { r.addAlarm(a.copy() as! EKAlarm) }
+    }
+
+    /// Puts tasks back exactly as they were when snapshotted.
+    func restore(_ snaps: [Snap]) {
+        var after: [TaskItem] = []
+        for s in snaps {
+            guard let r = refs[s.item.id] else { continue }
+            RK.write(s.item, to: r)
+            Store.apply(s, to: r)
+            do { try ek.save(r, commit: false) } catch { fail(error); ek.reset(); scheduleReload(); return }
+            after.append(RK.item(r))
+        }
+        do { try ek.commit() } catch { fail(error); ek.reset(); scheduleReload(); return }
+        after.forEach(setLocal)
+        WidgetCenter.shared.reloadAllTimelines()
+        scheduleReload()
+    }
+
+    private func create(_ t: TaskItem, repeatUnit: String? = nil, like snap: Snap? = nil) -> TaskItem? {
         guard let cal else { return nil }
         let r = EKReminder(eventStore: ek)
         r.calendar = cal
         RK.write(t, to: r)
         if let repeatUnit, t.due != nil { RK.setRepeat(repeatUnit, on: r) }
+        if let snap { Store.apply(snap, to: r) }
         do { try ek.save(r, commit: true) } catch { fail(error); return nil }
         refs[r.calendarItemIdentifier] = r
         var n = RK.item(r)
@@ -418,11 +459,14 @@ final class Store: ObservableObject {
                 if y != item(x.id) { batch.append(y) }
             }
         }
-        let undo = batch.compactMap { item($0.id) }
+        let undo = snapshot(batch.map(\.id))
         guard save(batch) else { return }
         if !quiet {
             let what = items.count == 1 ? "Moved" : "Moved \(items.count)"
-            say(what + " to " + describe(w)) { [weak self] in self?.save(undo) }
+            // An undated task can't repeat or alert, so Reminders drops both. Undo brings them back.
+            var stopped = ""
+            if case .list = w, items.contains(where: { $0.repeatRule != nil }) { stopped = " · repeat stopped" }
+            say(what + " to " + describe(w) + stopped) { [weak self] in self?.restore(undo) }
         }
     }
 
@@ -439,7 +483,8 @@ final class Store: ObservableObject {
         var n = t
         n.due = RK.nextOccurrence(t.due ?? today, rule: rule, doneOn: t.due ?? today, today: today)
         n.meta.stretch = false
-        if save(n) { say("Skipped to " + Days.rel(n.due!, today: today)) { [weak self] in self?.save(t) } }
+        let undo = snapshot([id])
+        if save(n) { say("Skipped to " + Days.rel(n.due!, today: today)) { [weak self] in self?.restore(undo) } }
     }
 
     func rename(_ id: String, _ title: String) {
@@ -452,11 +497,12 @@ final class Store: ObservableObject {
     func delete(_ id: String) {
         guard let t = item(id) else { return }
         let kids = kids(of: id)
-        let hadRepeat = t.repeatRule?.unit
+        let snap = snapshot([id]).first
+        let kidSnaps = snapshot(kids.map(\.id))
         remove([id] + kids.map(\.id))
         say("Deleted: " + t.title) { [weak self] in
-            guard let self, let p = self.create(t, repeatUnit: hadRepeat) else { return }
-            for var k in kids { k.meta.parent = p.id; _ = self.create(k) }
+            guard let self, let p = self.create(t, like: snap) else { return }
+            for var k in kidSnaps { k.item.meta.parent = p.id; _ = self.create(k.item, like: k) }
         }
     }
 
