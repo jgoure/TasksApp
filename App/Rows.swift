@@ -414,33 +414,48 @@ struct QuickAddBar: View {
     /// Added to what's typed, e.g. " /owe" on a list's page or " #insurance" on a label's page.
     var suffix = ""
     var autoFocus = false
+    /// The ⓘ cheat sheet and, while typing, the preview of what the shorthand will do.
     var showHint = true
     var onAdded: (() -> Void)? = nil
     @ObservedObject private var store = Store.shared
     @ObservedObject private var ui = UIState.shared
     @State private var text = ""
+    @State private var showHelp = false
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                TextField("Add a task", text: $text)
-                    .textFieldStyle(.plain)
-                    .font(.body)
-                    .focused($focused)
-                    .onSubmit(submit)
-                Button("Add", action: submit)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            .padding(.leading, 10).padding(.trailing, 5).padding(.vertical, 5)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(focused ? Theme.accent : Theme.line, lineWidth: focused ? 2 : 1))
+        let v = text.trimmingCharacters(in: .whitespaces)
+        HStack(spacing: 6) {
+            TextField("Add a task", text: $text)
+                .textFieldStyle(.plain)
+                .font(.body)
+                .focused($focused)
+                .onSubmit(submit)
+                .layoutPriority(1)
             if showHint {
-                Text(hint).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1).padding(.leading, 4)
+                if v.isEmpty {
+                    Button { showHelp.toggle() } label: {
+                        Image(systemName: "info.circle").foregroundStyle(Theme.faint)
+                    }
+                    .buttonStyle(.plain)
+                    .help(ShorthandHelp.tooltip(store.settings))
+                    .accessibilityLabel("Shorthand help")
+                    .popover(isPresented: $showHelp, arrowEdge: .bottom) { ShorthandHelp() }
+                } else {
+                    // What the shorthand will do, in place of the old line under the box.
+                    Text("→ " + QuickParser.describe(QuickParser.parse(full(v), settings: store.settings, today: store.today), settings: store.settings, today: store.today))
+                        .font(.subheadline).foregroundStyle(Theme.muted)
+                        .lineLimit(1).truncationMode(.tail)
+                }
             }
+            Button("Add", action: submit)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(v.isEmpty)
         }
+        .padding(.leading, 10).padding(.trailing, 5).padding(.vertical, 5)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(focused ? Theme.accent : Theme.line, lineWidth: focused ? 2 : 1))
         .onChange(of: ui.focusAdd) { _, _ in focused = true }
         .onAppear { if autoFocus { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focused = true } } }
     }
@@ -450,17 +465,52 @@ struct QuickAddBar: View {
         return v + suffix
     }
 
-    private var hint: String {
-        let v = text.trimmingCharacters(in: .whitespaces)
-        if v.isEmpty { return "Try: Apply: MoeGo fri · Call Alex /owe · Read IRA guide ~ · #\(store.settings.labels.last?.id ?? "label") · every sun" }
-        return "→ " + QuickParser.describe(QuickParser.parse(full(v), settings: store.settings, today: store.today), settings: store.settings, today: store.today)
-    }
-
     private func submit() {
         let v = text.trimmingCharacters(in: .whitespaces)
         guard !v.isEmpty, store.addText(full(v)) != nil else { return }
         text = ""
         onAdded?()
+    }
+}
+
+/// The add box's shorthand, with the user's own list and label names.
+struct ShorthandHelp: View {
+    @ObservedObject private var store = Store.shared
+
+    static func rows(_ s: AppSettings) -> [(String, String)] {
+        let list = s.lists.first?.id ?? "owe"
+        let label = s.labels.first?.id ?? "label"
+        return [
+            ("fri, tomorrow, 11/20, next week", "a day (today if none)"),
+            ("every sun, every day, weekly", "repeats"),
+            ("/" + list, "no date, on the " + (s.lists.first?.name ?? "Owe") + " list"),
+            ("#" + label, "label " + (s.labels.first?.name ?? "")),
+            ("~", "today, only if there's time"),
+        ]
+    }
+
+    static func tooltip(_ s: AppSettings) -> String {
+        "Shorthand at the end of a task:\n" + rows(s).map { "\($0.0)  →  \($0.1)" }.joined(separator: "\n")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Shorthand at the end of a task").font(.headline)
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                ForEach(ShorthandHelp.rows(store.settings), id: \.0) { r in
+                    GridRow {
+                        Text(r.0).font(.callout.monospaced())
+                        Text(r.1).font(.callout).foregroundStyle(Theme.muted)
+                    }
+                }
+            }
+            Text("Example: Call Alex fri #\(store.settings.labels.first?.id ?? "label")").font(.callout).foregroundStyle(Theme.muted)
+            if store.settings.lists.count > 1 {
+                Text("Lists: " + store.settings.lists.map { "/" + $0.id }.joined(separator: "  ")).font(.caption).foregroundStyle(Theme.muted)
+            }
+        }
+        .padding(14)
+        .frame(minWidth: 300)
     }
 }
 
