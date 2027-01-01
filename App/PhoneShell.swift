@@ -289,7 +289,9 @@ struct TwoStageSwipe: ViewModifier {
     }
 
     private var shortAt: CGFloat { 64 }
-    private var longAt: CGFloat { min(220, width * 0.5) }
+    /// Half the row, at most 220 points, and always well past the short stage. (Rows hosted in PhoneRow first
+    /// lay out at zero width; without the floor every swipe counted as long.)
+    private var longAt: CGFloat { max(shortAt + 90, min(220, width * 0.5)) }
     /// 0 = nothing, 1 = short, 2 = long.
     private var stage: Int { abs(dx) >= longAt ? 2 : (abs(dx) >= shortAt ? 1 : 0) }
     private var current: Action? {
@@ -309,7 +311,7 @@ struct TwoStageSwipe: ViewModifier {
             content
                 .offset(x: dx)
                 .background(alignment: dx > 0 ? .leading : .trailing) { backdrop }
-                .background(GeometryReader { g in Color.clear.onAppear { width = g.size.width } })
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .gesture(HorizontalPan(onChange: changed, onEnd: ended))
                 .sensoryFeedback(.selection, trigger: stage) { _, s in s > 0 }
                 .accessibilityActions {
