@@ -240,7 +240,8 @@ struct LabelsView: View {
             }
             Section("New Label") {
                 HStack {
-                    TextField("Name", text: $newName)
+                    TextField("Name", text: $newName, prompt: Text("Name"))
+                        .labelsHidden()
                         .focused($addFocused)
                         .onSubmit(add)
                     Button("Add", action: add).disabled(AppSettings.slug(newName).isEmpty)
@@ -297,6 +298,7 @@ struct LabelRow: View {
             .fixedSize()
             .accessibilityLabel("Color: \(label.color)")
             TextField("Name", text: $name)
+                .labelsHidden()
                 #if os(macOS)
                 .textFieldStyle(.roundedBorder)
                 #endif

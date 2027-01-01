@@ -89,7 +89,9 @@ struct QuickAddPanelView: View {
     var body: some View {
         QuickAddBar(autoFocus: true, onAdded: close)
             .padding(14)
+            // Fill the whole panel: its measured height includes the hidden title bar, which left a bare band below.
             .frame(width: 460)
+            .frame(maxHeight: .infinity)
             .background(.regularMaterial)
             .ignoresSafeArea()
             .onExitCommand(perform: close)

@@ -460,6 +460,7 @@ struct QuickAddBar: View {
             Button("Add", action: submit)
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
+                .fixedSize()   // the field has layout priority; without this the button is squeezed to an empty pill
                 .disabled(v.isEmpty)
         }
         .padding(.leading, 10).padding(.trailing, 5).padding(.vertical, 5)

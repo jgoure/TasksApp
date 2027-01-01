@@ -42,11 +42,13 @@ struct TaskDetail: View {
         let day = store.effectiveDay(t)
         Form {
             Section {
-                TextField("Title", text: $title, axis: .vertical)
+                TextField("Title", text: $title, prompt: Text("Title"), axis: .vertical)
+                    .labelsHidden()   // on the Mac a grouped form would caption it and push the text right
                     .font(.headline)
                     .onSubmit(commitTitle)
                     .disabled(t.done)
-                TextField("Notes", text: $notes, axis: .vertical)
+                TextField("Notes", text: $notes, prompt: Text("Notes"), axis: .vertical)
+                    .labelsHidden()
                     .lineLimit(2...8)
                     .foregroundStyle(Theme.muted)
             }
