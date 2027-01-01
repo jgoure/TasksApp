@@ -96,6 +96,26 @@ struct QuickAddPanelView: View {
     }
 }
 
+/// A Force Click (a hard press on a Force Touch trackpad) on a task edits its title in place.
+/// SwiftUI has no Force Click API, so this watches the trackpad's pressure events and uses the row under the pointer.
+@MainActor
+enum ForceClick {
+    static func install() {
+        NSEvent.addLocalMonitorForEvents(matching: .pressure) { e in
+            // Stage 2 is the deep press; stageTransition > 0 means it was just reached.
+            if e.stage == 2 && e.stageTransition > 0 { Task { @MainActor in rename() } }
+            return e
+        }
+    }
+    private static func rename() {
+        let ui = UIState.shared
+        guard let id = ui.hoverRow, let t = Store.shared.item(id), !t.done else { return }
+        ui.selected = []
+        ui.sel = id
+        ui.renaming = id
+    }
+}
+
 /// Control-Option-Space from anywhere opens quick add.
 enum HotKey {
     static var action: (() -> Void)?
@@ -118,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleURL(_:reply:)), forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
         HotKey.action = { QuickAddPanel.shared.show() }
         HotKey.register()
+        ForceClick.install()
         Task { @MainActor in await Store.shared.start() }
         // Fetch from iCloud once a minute, and notice midnight and anything missed while asleep.
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in

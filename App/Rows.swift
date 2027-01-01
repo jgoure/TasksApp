@@ -15,6 +15,8 @@ final class UIState: ObservableObject {
     /// Open tasks top to bottom on the page showing, for the keyboard and for picking the next selection.
     var order: [String] = []
     @Published var sel: String? = nil
+    /// The row under the pointer (Mac), for Force Click. Not published: hovering shouldn't redraw the list.
+    var hoverRow: String? = nil
     /// Extra tasks picked with Command- or Shift-click (Mac), dragged together with `sel`.
     @Published var selected: Set<String> = []
     var allSelected: Set<String> { selected.union(sel.map { [$0] } ?? []) }
@@ -41,6 +43,62 @@ extension View {
         #else
         self.menuIndicator(.hidden)
         #endif
+    }
+}
+
+/// Editing a task's title in place. It owns its focus, so it works inside PhoneRow's UIKit container too.
+/// Return (or ✓ on iPhone, or clicking away) saves; Esc on the Mac cancels.
+struct RenameField: View {
+    let t: TaskItem
+    @ObservedObject private var ui = UIState.shared
+    @State private var draft = ""
+    @State private var cancelled = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            // Wraps like the title does; Return saves instead of adding a line.
+            TextField("Title", text: $draft, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.body)
+                .focused($focused)
+                .submitLabel(.done)
+                .onSubmit(finish)
+                .onChange(of: draft) { _, v in
+                    if v.contains("\n") { draft = v.replacingOccurrences(of: "\n", with: ""); finish() }
+                }
+                #if os(macOS)
+                .onExitCommand { cancelled = true; ui.renaming = nil }
+                #endif
+            #if os(iOS)
+            Button(action: finish) {
+                Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Theme.accent)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Save title")
+            #endif
+        }
+        // The edit look: a raised field with an accent outline, lined up with the title it replaces.
+        .padding(.horizontal, 6).padding(.vertical, 3)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.accent, lineWidth: 2))
+        .padding(.leading, -6)
+        #if os(iOS)
+        .padding(.trailing, 8)   // the row has no right margin on iPhone; keep the outline off the screen edge
+        #endif
+        .onAppear {
+            draft = t.title
+            DispatchQueue.main.async { focused = true }
+        }
+        .onChange(of: focused) { _, on in if !on { finish() } }
+        // Another row's edit (or anything else) took over: keep what was typed.
+        .onDisappear { if !cancelled { Store.shared.rename(t.id, draft) } }
+    }
+
+    private func finish() {
+        guard !cancelled else { return }
+        Store.shared.rename(t.id, draft)
+        if ui.renaming == t.id { ui.renaming = nil }
     }
 }
 
@@ -77,10 +135,16 @@ struct TaskRow: View {
     @ObservedObject private var ui = UIState.shared
     @State private var hover = false
     @State private var dropTargeted = false
-    @State private var draft = ""
-    @FocusState private var editing: Bool
 
     private var selected: Bool { !plain && (ui.sel == t.id || ui.selected.contains(t.id)) }
+    private var renaming: Bool { !plain && ui.renaming == t.id }
+    private var isPhone: Bool {
+        #if os(iOS)
+        true
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         let labels = t.meta.labels.map { store.settings.label($0) }
@@ -95,28 +159,23 @@ struct TaskRow: View {
             .help(t.done ? "Mark not done" : "Mark done")
             .accessibilityLabel(t.done ? "Mark not done" : "Mark done")
             VStack(alignment: .leading, spacing: 2) {
-                if ui.renaming == t.id && !plain {
-                    TextField("Title", text: $draft)
-                        .textFieldStyle(.plain)
-                        .font(.body)
-                        .focused($editing)
-                        .onAppear { draft = t.title; editing = true }
-                        .onSubmit { store.rename(t.id, draft); ui.renaming = nil }
-                        .onChange(of: editing) { _, on in if !on && ui.renaming == t.id { store.rename(t.id, draft); ui.renaming = nil } }
-                        #if os(macOS)
-                        .onExitCommand { ui.renaming = nil }
-                        #endif
+                if renaming {
+                    RenameField(t: t)
                 } else {
                     Text(t.title)
                         .font(.body)
                         .strikethrough(t.done, color: Theme.faint)
                         .foregroundStyle(t.done ? Theme.muted : Theme.ink)
                         .lineLimit(plain ? 2 : 4)
+                        #if os(iOS)
+                        // Tap the words to edit them in place; tap elsewhere on the row for details.
+                        .onTapGesture { if !plain && !t.done { ui.renaming = t.id } }
+                        #endif
                 }
                 if let d = details(labels) { d.font(.subheadline).lineLimit(2) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if !t.done || !plain {
+            if (!t.done || !plain) && !(renaming && isPhone) {
                 Menu { TaskMenu(t: t) } label: {
                     Image(systemName: "ellipsis").font(.callout.weight(.semibold)).foregroundStyle(Theme.muted)
                         #if os(macOS)
@@ -137,7 +196,7 @@ struct TaskRow: View {
         .fixedSize(horizontal: false, vertical: true)
         // VoiceOver reads a row as one item: title, then its details; ticking it and the menu's moves are actions.
         // (While renaming, the text field stays reachable.)
-        .accessibilityElement(children: ui.renaming == t.id ? .contain : .ignore)
+        .accessibilityElement(children: renaming ? .contain : .ignore)
         .accessibilityLabel(t.title)
         .accessibilityValue(spokenDetails(labels))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -157,11 +216,16 @@ struct TaskRow: View {
         .padding(.vertical, 7)
         #endif
         .padding(.leading, indent ? 30 : 8)
-        .background(selected ? Theme.accentSoft : (hover ? Theme.line.opacity(0.35) : Color.clear), in: RoundedRectangle(cornerRadius: 7))
+        .background(selected || renaming ? Theme.accentSoft : (hover ? Theme.line.opacity(0.35) : Color.clear), in: RoundedRectangle(cornerRadius: 7))
         .contentShape(Rectangle())
-        .onHover { hover = $0 }
-        .onTapGesture {
+        .onHover { on in
+            hover = on
+            // For Force Click: the row under the pointer (see ForceClick in Mac.swift).
             guard !plain else { return }
+            if on { ui.hoverRow = t.id } else if ui.hoverRow == t.id { ui.hoverRow = nil }
+        }
+        .onTapGesture {
+            guard !plain, !renaming else { return }
             #if os(iOS)
             ui.detail = t.id
             #else
@@ -172,12 +236,12 @@ struct TaskRow: View {
         .accessibilityAction(named: "Move Up") { store.nudge(t.id, by: -1) }
         .accessibilityAction(named: "Move Down") { store.nudge(t.id, by: 1) }
         #if os(iOS)
-        .modifier(TwoStageSwipe(t: t, enabled: !plain))
+        .modifier(TwoStageSwipe(t: t, enabled: !plain && !renaming))
         #endif
 
         #if os(iOS)
         // Press and hold lifts the task to drag it; hold and let go without moving for the menu (UIKit, see PhoneRow).
-        let row = PhoneRow(taskID: t.id, draggable: !(plain || t.done || indent)) { core }
+        let row = PhoneRow(taskID: t.id, draggable: !(plain || t.done || indent || renaming)) { core }
         #else
         let row = core.contextMenu { TaskMenu(t: t) }
         #endif
@@ -315,9 +379,7 @@ enum TaskMenuModel {
                 out.append(act("Add Subtask") { ui.subFor = t.id })
             }
             out.append(act("Details…") { ui.detail = t.id })
-            #if os(macOS)
             out.append(act("Rename") { ui.sel = t.id; ui.renaming = t.id })
-            #endif
             out.append(.divider)
         } else {
             out.append(act("Mark Not Done") { store.toggleDone(t.id) })
