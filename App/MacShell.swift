@@ -152,6 +152,9 @@ struct TaskMenuCommands: View {
                 .keyboardShortcut(keys ? KeyboardShortcut(.downArrow, modifiers: .option) : nil)
                 .disabled(!open)
             Divider()
+            Button("Details…") { Act.details() }
+                .keyboardShortcut(keys ? KeyboardShortcut("i", modifiers: .command) : nil)
+                .disabled(t == nil)
             Button("Rename") { Act.rename() }
                 .keyboardShortcut(keys ? KeyboardShortcut(.return, modifiers: []) : nil)
                 .disabled(!open)

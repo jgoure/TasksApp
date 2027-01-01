@@ -567,6 +567,32 @@ final class Store: ObservableObject {
         }
     }
 
+    func setNotes(_ id: String, _ notes: String) {
+        let n = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard var t = item(id), n != t.notes else { return }
+        t.notes = n
+        save(t)
+    }
+
+    /// Sets or clears a dated task's time. A time gets an alert at that moment, as in Reminders; clearing it removes alerts.
+    func setTime(_ id: String, hour: Int?, minute: Int = 0) {
+        guard var t = item(id), let r = refs[id] else { return }
+        if hour != nil && t.due == nil { t.due = today; t.meta.list = nil }
+        guard let day = t.due else { return }
+        t.hour = hour
+        t.minute = hour == nil ? nil : minute
+        RK.write(t, to: r)
+        for a in r.alarms ?? [] { r.removeAlarm(a) }
+        if let hour, let p = Days.parts(day),
+           let when = Calendar.current.date(from: DateComponents(year: p.y, month: p.m, day: p.d, hour: hour, minute: minute)) {
+            r.addAlarm(EKAlarm(absoluteDate: when))
+        }
+        do { try ek.save(r, commit: true) } catch { fail(error); return }
+        setLocal(RK.item(r))
+        WidgetCenter.shared.reloadAllTimelines()
+        scheduleReload()
+    }
+
     func toggleLabel(_ id: String, _ label: String) {
         guard var t = item(id) else { return }
         if let i = t.meta.labels.firstIndex(of: label) { t.meta.labels.remove(at: i) } else { t.meta.labels.append(label) }

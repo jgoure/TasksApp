@@ -7,6 +7,7 @@ struct TaskDetail: View {
     @ObservedObject private var store = Store.shared
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
+    @State private var notes = ""
     @State private var newSub = ""
     @State private var confirmDelete = false
 
@@ -25,11 +26,11 @@ struct TaskDetail: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { commitTitle(); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { commitTitle(); store.setNotes(id, notes); dismiss() } }
             }
         }
-        .onAppear { title = store.item(id)?.title ?? "" }
-        .onDisappear(perform: commitTitle)
+        .onAppear { title = store.item(id)?.title ?? ""; notes = store.item(id)?.notes ?? "" }
+        .onDisappear { commitTitle(); store.setNotes(id, notes) }
         #if os(macOS)
         .frame(minWidth: 380, minHeight: 480)
         #endif
@@ -44,6 +45,9 @@ struct TaskDetail: View {
                     .font(.headline)
                     .onSubmit(commitTitle)
                     .disabled(t.done)
+                TextField("Notes", text: $notes, axis: .vertical)
+                    .lineLimit(2...8)
+                    .foregroundStyle(Theme.muted)
             }
             if top && !t.done {
                 Section {
@@ -62,6 +66,17 @@ struct TaskDetail: View {
                                    in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
                         if day < store.today {
                             Text("Left over from " + Days.rel(day, today: store.today)).font(.footnote).foregroundStyle(Theme.warnInk)
+                        }
+                        Toggle("Time", isOn: Binding(
+                            get: { t.hour != nil },
+                            set: { on in store.setTime(id, hour: on ? 9 : nil) }))
+                        if let h = t.hour {
+                            DatePicker("At", selection: Binding(
+                                get: { Calendar.current.date(from: DateComponents(hour: h, minute: t.minute ?? 0)) ?? Date() },
+                                set: { d in
+                                    let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+                                    store.setTime(id, hour: c.hour ?? h, minute: c.minute ?? 0)
+                                }), displayedComponents: .hourAndMinute)
                         }
                         if day == store.today {
                             Toggle("Only If There's Time", isOn: Binding(get: { t.meta.stretch }, set: { _ in store.toggleStretch(id) }))

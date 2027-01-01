@@ -28,6 +28,7 @@ enum Act {
     static func done() { guard let t = target else { return }; away(t.id) { store.toggleDone(t.id) } }
     static func delete() { guard let t = target else { return }; away(t.id) { store.delete(t.id) } }
     static func rename() { guard let t = target else { return }; ui.renaming = t.id }
+    static func details() { guard let id = ui.sel, store.item(id) != nil else { return }; ui.detail = id }
     static func pickDate() { guard let t = topTarget else { return }; ui.datePick = t.id }
     static func today() {
         guard let t = topTarget else { return }
@@ -131,9 +132,12 @@ struct AppChrome: ViewModifier {
             .sheet(isPresented: Binding(get: { ui.datePick != nil }, set: { if !$0 { ui.datePick = nil } })) {
                 if let id = ui.datePick { DateSheet(id: id) }
             }
+            .sheet(item: Binding(get: { ui.detail.map(DetailID.init) }, set: { ui.detail = $0?.id })) { TaskDetail(id: $0.id) }
             .task { await store.start() }
     }
 }
+
+struct DetailID: Identifiable { let id: String }
 
 struct DeniedView: View {
     var body: some View {

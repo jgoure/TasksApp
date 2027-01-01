@@ -41,7 +41,6 @@ struct PhoneShell: View {
         .springLoadingBehavior(.enabled)
         .onChange(of: ui.route) { _, r in if r == .done { tab = .done; ui.route = .week } }
         .sheet(isPresented: $ui.showNewTask) { NewTaskSheet(suffix: ui.newTaskSuffix) }
-        .sheet(item: Binding(get: { ui.detail.map(DetailID.init) }, set: { ui.detail = $0?.id })) { TaskDetail(id: $0.id) }
         .onOpenURL { url in if url.host == "add" { ui.newTaskSuffix = ""; ui.showNewTask = true } }
         .task { await SiriTip.visits.donate() }
         .appChrome()
@@ -52,7 +51,6 @@ struct PhoneShell: View {
     }
 }
 
-struct DetailID: Identifiable { let id: String }
 
 /// Shown now and then (at most weekly, after a few visits): a phrase Siri knows.
 struct SiriTip: Tip {

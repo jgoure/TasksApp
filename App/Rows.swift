@@ -298,9 +298,8 @@ struct TaskMenu: View {
                 }
                 Button("Add subtask") { ui.subFor = t.id }
             }
-            #if os(iOS)
             Button("Details…") { ui.detail = t.id }
-            #else
+            #if os(macOS)
             Button("Rename") { ui.sel = t.id; ui.renaming = t.id }
             #endif
             Divider()
