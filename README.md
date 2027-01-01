@@ -7,6 +7,8 @@ like "Owe" and "Someday".
 The "Tasks" list in Apple Reminders is its only database, so Siri, Claude, the stock Reminders app and
 both devices always see the same tasks. iCloud does the syncing.
 
+<img src="screenshots/mac-week.png" width="720" alt="The Mac window: sidebar with lists and labels, and the week with left over, today, if there's time and the next days">
+
 <p>
   <img src="screenshots/iphone-week.png" width="240" alt="The week on iPhone: left over, today, if there's time, and the next days">
   <img src="screenshots/iphone-week-dark.png" width="240" alt="The same week in dark mode">
@@ -33,7 +35,7 @@ From top to bottom, the week page shows:
 
 | Section | What's in it |
 |---|---|
-| **Today, 3 done** | The most recent day you finished things (**Yesterday** if nothing's done yet today). **All Done** or **Earlier Days** opens everything you've finished. |
+| **Today, X done** | The most recent day you finished things (**Yesterday** if nothing's done yet today). **All Done** or **Earlier Days** opens everything you've finished. |
 | **Left Over** | Tasks from earlier days you didn't finish. Each has buttons to settle it: **Did It**, **Today**, **Tomorrow**, **Skip** (repeating tasks), **Pick Date…** or **No Date**. **Move All to Today** moves them all at once. |
 | **Today** | What you've committed to today. |
 | **If there's time** | Stretch tasks for today: nice to do, fine to skip. They don't count as pushed back if you move them. |
@@ -79,6 +81,11 @@ in the empty add box lists the shorthand; hover for a tooltip or click for a che
 
 ## On the Mac
 
+<p>
+  <img src="screenshots/mac-week-dark.png" width="520" alt="The Mac window in dark mode">
+  <img src="screenshots/mac-slim.png" width="245" alt="With the sidebar hidden: the slim week note">
+</p>
+
 ### The window
 
 - **Sidebar:** **This Week**, **Done**, your undated lists and your labels. Click one to see it.
@@ -111,6 +118,11 @@ Single-letter keys only work while the task list has focus, so they never get in
 
 ### Editing a task
 
+<p>
+  <img src="screenshots/mac-rename.png" width="480" alt="Editing a task's title in place on the Mac">
+  <img src="screenshots/mac-detail.png" width="300" alt="The details sheet on the Mac">
+</p>
+
 - **Rename:** click a selected task again, press Return, or choose **Rename** from its menu. The title becomes
   a field with a blue outline. Return or clicking away saves; Esc cancels.
 - **Menu:** right-click a task, or click the **⋯** that appears when you point at it: Today, Tomorrow,
@@ -130,6 +142,8 @@ Single-letter keys only work while the task list has focus, so they never get in
 - Every drop, even of several tasks, is one Undo.
 
 ### Menu bar and Quick Add
+
+<img src="screenshots/mac-quickadd.png" width="400" alt="The floating Quick Add box">
 
 - The **checklist** icon in the menu bar shows today's tasks and an add box. **Open Tasks** (⌘O) brings up the window.
 - **Control-Option-Space** from any app (or **File ▸ Quick Add**, ⇧⌘N) opens a small floating add box.
@@ -181,7 +195,7 @@ Subtasks and finished tasks only have Delete. VoiceOver offers the same actions 
 
 ## Labels
 
-Labels are colored tags like **Conflict** or **Health insurance**. A task can have several.
+Labels are colored tags like **Conflict** or **Health**. A task can have several.
 
 - **Put a label on a task:** type `#name` at the end when adding, pick it under **Labels** in the task's menu or
   details, or (Mac) drag the task onto the label in the sidebar.
@@ -237,7 +251,7 @@ A reminder with no date and no `/list` (say, one added in the Reminders app) sho
   - `Mac.swift` menu bar dropdown and Quick Add panel, `Intents.swift` Siri
 - `Widget/` the Today widget and the Add Task control
 - `Config/` Info.plists and entitlements
-- `screenshots/` the pictures in this README (taken in the iPhone simulator with sample tasks)
+- `screenshots/` the pictures in this README (sample tasks, not real ones)
 
 ## License
 
