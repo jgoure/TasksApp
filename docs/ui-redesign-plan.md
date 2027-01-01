@@ -1,6 +1,7 @@
 # UI redesign plan
 
-Status: proposed, waiting for approval. No app code has changed.
+Status: implemented on the `ui-redesign` branch, with the suggested answer to each open decision
+(tabs on iPhone, sidebar open on first launch, notes and times added as a last step). Still to confirm on devices: see "Check on a device" below.
 
 ## Direction
 
@@ -79,3 +80,18 @@ Picking a date, repeats, subtasks, drag and drop and undo all carry over.
 1. iPhone: tabs (suggested) or one long page?
 2. Mac: sidebar open on first launch (suggested) or closed?
 3. Add notes and times to task details as a last step (suggested), or leave out?
+
+## Check on a device
+
+These can't be confirmed from a build alone:
+
+1. "Finish [task]" on the iPhone 14 with real task names of different lengths, and "Move [task]".
+2. Whether Siri still speaks when the Finish and Move cards show. If not, drop the card for that answer.
+   "What's on today" stays voice-only until this is known (`TodayTasksIntent`).
+3. The Undo button on a Siri card, and the Add Task control in Control Center.
+4. Drag and drop: hover over a tab to switch mid-drag, hold-to-drag next to the custom swipe, and that iOS scrolls
+   near the edges on its own (the Mac has its own edge scrolling).
+5. Saved shortcuts that used the old fixed list choice (Owe / Blockers / Someday) need the list picked again.
+
+Not done as planned: the dragged card can't change while dragging (the system fixes its image when the drag starts),
+so the destination and the repeat warning show at the landing spot instead.
