@@ -135,6 +135,21 @@ struct TaskRow: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+        // VoiceOver reads a row as one item: title, then its details; ticking it and the menu's moves are actions.
+        // (While renaming, the text field stays reachable.)
+        .accessibilityElement(children: ui.renaming == t.id ? .contain : .ignore)
+        .accessibilityLabel(t.title)
+        .accessibilityValue(spokenDetails(labels))
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction {
+            #if os(iOS)
+            ui.detail = t.id
+            #else
+            ui.selected = []; ui.sel = t.id
+            #endif
+        }
+        .accessibilityAction(named: t.done ? "Mark Not Done" : "Mark Done") { store.toggleDone(t.id) }
+        .accessibilityActions { if !plain { TaskMenu(t: t) } }
         #if os(macOS)
         .padding(.vertical, 4)
         .padding(.trailing, 6)
@@ -215,6 +230,19 @@ struct TaskRow: View {
         }
     }
     #endif
+
+    private func spokenDetails(_ labels: [LabelDef]) -> String {
+        var parts: [String] = t.done ? ["Done"] : []
+        parts += labels.map(\.name)
+        if !t.done {
+            if let tm = t.timeText { parts.append(tm) }
+            if showDay, let d = t.due { parts.append(Days.rel(d, today: store.today)) }
+            if let r = t.repeatRule { parts.append("Repeats " + r.label) }
+            if t.meta.slips > 0 { parts.append("Moved \(t.meta.slips) time\(t.meta.slips == 1 ? "" : "s")") }
+            if t.meta.stretch { parts.append("If there's time") }
+        }
+        return parts.joined(separator: ", ")
+    }
 
     /// The second line: label names in their colors, then time, day, repeat and how often it was pushed back.
     private func details(_ labels: [LabelDef]) -> Text? {

@@ -73,7 +73,7 @@ struct HistoryView: View {
     @ViewBuilder private func section(_ day: Day, _ items: [TaskItem], open: Bool, today: Day) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Button {
-                withAnimation(.easeOut(duration: 0.15)) {
+                withAnimation(Motion.reduced ? nil : .easeOut(duration: 0.15)) {
                     if flipped.contains(day) { flipped.remove(day) } else { flipped.insert(day) }
                 }
             } label: {

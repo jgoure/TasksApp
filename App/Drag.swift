@@ -55,7 +55,7 @@ enum Drops {
             case .tasks(let d):
                 let ids = d.ids.filter { $0 != before }
                 guard !ids.isEmpty else { return false }
-                withAnimation(DropSlot.motion) { store.move(ids, to: w, before: before) }
+                withAnimation(Motion.reduced ? nil : DropSlot.motion) { store.move(ids, to: w, before: before) }
                 #if os(macOS)
                 ui.selected = Set(ids)
                 ui.sel = ids.first
@@ -96,6 +96,17 @@ enum Drops {
     static func warning(_ w: Where) -> String? {
         guard case .list = w, let ids = ui.dragging, ids.contains(where: { store.item($0)?.repeatRule != nil }) else { return nil }
         return ids.count == 1 ? "Its repeat will stop" : "Repeats will stop"
+    }
+}
+
+enum Motion {
+    /// The system's Reduce Motion setting, for animations started outside a view.
+    @MainActor static var reduced: Bool {
+        #if os(macOS)
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        #else
+        UIAccessibility.isReduceMotionEnabled
+        #endif
     }
 }
 
