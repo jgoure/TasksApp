@@ -8,7 +8,9 @@ Keep the one-page week. Replace hand-drawn structure with standard macOS and iOS
 
 - Mac: `NavigationSplitView` with a sidebar (This Week, Done, lists, labels), a standard toolbar (pin, search, +),
   a Task menu listing every command with its key, labels in Settings. With the sidebar hidden it is today's slim pinned note.
-- iPhone: tabs (Week, Lists, Done, Search), a New Task sheet, a task details sheet, swipe right for tomorrow, swipe left to delete.
+- iPhone: tabs (Week, Lists, Done, Search), a New Task sheet, a task details sheet, swipe left to delete, and a two-stage swipe right:
+  short = today if there's time (stretch), long = tomorrow. On a task that is already a stretch, short commits it to today.
+  SwiftUI's built-in swipe actions can't run two actions by distance, so this needs a custom gesture, with matching VoiceOver actions.
 - Both: system colors and text styles, named labels, "Moved 2x" instead of the second repeat-like symbol, compact empty days.
 
 ## Unchanged
