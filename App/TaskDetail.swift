@@ -10,6 +10,7 @@ struct TaskDetail: View {
     @State private var notes = ""
     @State private var newSub = ""
     @State private var confirmDelete = false
+    @State private var newLabel = false
 
     /// "date" or a list id.
     private static let dated = "\u{0}date"
@@ -100,22 +101,21 @@ struct TaskDetail: View {
                     }
                 }
             }
-            if !store.allLabels.isEmpty {
-                Section("Labels") {
-                    ForEach(store.allLabels) { l in
-                        Button { store.toggleLabel(id, l.id) } label: {
-                            HStack {
-                                Image(systemName: "circle.fill").foregroundStyle(Palette.color(l.color)).imageScale(.small)
-                                Text(l.name).foregroundStyle(Theme.ink)
-                                Spacer()
-                                if t.meta.labels.contains(l.id) { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
-                            }
-                            .contentShape(Rectangle())
+            Section("Labels") {
+                ForEach(store.allLabels) { l in
+                    Button { store.toggleLabel(id, l.id) } label: {
+                        HStack {
+                            Image(systemName: "circle.fill").foregroundStyle(Palette.color(l.color)).imageScale(.small)
+                            Text(l.name).foregroundStyle(Theme.ink)
+                            Spacer()
+                            if t.meta.labels.contains(l.id) { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(t.meta.labels.contains(l.id) ? .isSelected : [])
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(t.meta.labels.contains(l.id) ? .isSelected : [])
                 }
+                Button("New Label…") { newLabel = true }
             }
             if top {
                 Section("Subtasks") {
@@ -155,6 +155,9 @@ struct TaskDetail: View {
         #if os(macOS)
         .formStyle(.grouped)
         #endif
+        .newLabelPrompt(isPresented: $newLabel) { lid in
+            if store.item(id)?.meta.labels.contains(lid) == false { store.toggleLabel(id, lid) }
+        }
     }
 
     private func commitTitle() { store.rename(id, title) }

@@ -133,6 +133,10 @@ struct AppChrome: ViewModifier {
                 if let id = ui.datePick { DateSheet(id: id) }
             }
             .sheet(item: Binding(get: { ui.detail.map(DetailID.init) }, set: { ui.detail = $0?.id })) { TaskDetail(id: $0.id) }
+            .sheet(isPresented: $ui.showLabels) { LabelsView() }
+            .newLabelPrompt(isPresented: Binding(get: { ui.newLabelFor != nil }, set: { if !$0 { ui.newLabelFor = nil } })) { id in
+                if let task = ui.newLabelFor, !task.isEmpty, store.item(task)?.meta.labels.contains(id) == false { store.toggleLabel(task, id) }
+            }
             .task { await store.start() }
     }
 }

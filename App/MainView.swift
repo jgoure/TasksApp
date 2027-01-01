@@ -216,86 +216,135 @@ struct DateSheet: View {
     }
 }
 
+/// Add, rename, recolor and delete labels. A sheet from the sidebar, the task menus and the iPhone's Lists tab,
+/// and a pane in the Mac's Settings.
 struct LabelsView: View {
-    /// In the Mac's Settings window: no title row or Done button.
+    /// In the Mac's Settings window: no title bar or Done button.
     var embedded = false
     @ObservedObject private var store = Store.shared
     @Environment(\.dismiss) private var dismiss
     @State private var newName = ""
+    @FocusState private var addFocused: Bool
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !embedded {
+        let form = Form {
+            Section {
+                ForEach(store.allLabels) { l in LabelRow(label: l).id(l.id) }
+                if store.allLabels.isEmpty {
+                    Text("No labels yet.").foregroundStyle(Theme.muted)
+                }
+            } header: {
+                Text("Labels")
+            } footer: {
+                Text("Type #name at the end of a task to label it, or pick labels from a task's menu.")
+            }
+            Section("New Label") {
                 HStack {
-                    Text("Labels").font(.title3.weight(.bold))
-                    Spacer()
-                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                    TextField("Name", text: $newName)
+                        .focused($addFocused)
+                        .onSubmit(add)
+                    Button("Add", action: add).disabled(AppSettings.slug(newName).isEmpty)
                 }
             }
-            ForEach(store.settings.labels) { l in LabelRow(label: l).id(l.id + l.color) }
-            HStack(spacing: 6) {
-                TextField("New label", text: $newName).textFieldStyle(.roundedBorder).onSubmit(add)
-                Button("Add", action: add).disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            Text("Type #name at the end of a task to label it. The first label colors the task's edge.")
-                .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(16)
-        .frame(minWidth: 320, idealWidth: 360)
+        .formStyle(.grouped)
+        if embedded {
+            form
+        } else {
+            NavigationStack {
+                form
+                    .navigationTitle("Labels")
+                    #if os(iOS)
+                    .navigationBarTitleDisplayMode(.inline)
+                    #endif
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            }
+            #if os(macOS)
+            .frame(minWidth: 420, idealWidth: 460, minHeight: 380, idealHeight: 460)
+            #endif
+        }
     }
+
     private func add() {
-        let name = newName.trimmingCharacters(in: .whitespaces)
-        let id = AppSettings.slug(name)
-        guard !id.isEmpty, !store.settings.labels.contains(where: { $0.id == id }) else { return }
-        var s = store.settings
-        let used = Set(s.labels.map(\.color))
-        s.labels.append(LabelDef(id: id, name: name, color: Palette.names.first { !used.contains($0) } ?? "blue"))
-        store.saveSettings(s)
+        guard store.createLabel(newName) != nil else { return }
         newName = ""
+        addFocused = true
     }
 }
 
+/// One label: color menu, name field (saves on Return, on leaving the field, or when the editor closes), delete.
 struct LabelRow: View {
     let label: LabelDef
+    @ObservedObject private var store = Store.shared
     @State private var name = ""
-    @State private var picking = false
     @State private var confirming = false
+    @FocusState private var focused: Bool
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Button { picking.toggle() } label: { Circle().fill(Palette.color(label.color)).frame(width: 14, height: 14) }
-                    .buttonStyle(.plain).help("Change color")
-                TextField("Name", text: $name).textFieldStyle(.plain).font(.body).onSubmit(commit)
-                Text("#" + label.id).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.faint)
-                Button(confirming ? "Really remove?" : "Remove") {
-                    if confirming { Store.shared.removeLabel(label.id) } else { confirming = true }
-                }
-                .buttonStyle(.plain).font(.subheadline.weight((confirming ? .bold : .regular)))
-                .foregroundStyle(confirming ? Palette.color("red") : Theme.muted)
-            }
-            if picking {
-                HStack(spacing: 8) {
-                    ForEach(Palette.names, id: \.self) { c in
-                        Button { set(color: c) } label: {
-                            Circle().fill(Palette.color(c)).frame(width: 16, height: 16)
-                                .overlay(Circle().stroke(Theme.ink, lineWidth: c == label.color ? 2 : 0).padding(-2))
-                        }
-                        .buttonStyle(.plain)
+        HStack(spacing: 10) {
+            Menu {
+                ForEach(Palette.names, id: \.self) { c in
+                    Button { store.setLabelColor(label.id, c) } label: {
+                        Label { Text(c.capitalized) } icon: { Image(systemName: c == label.color ? "checkmark.circle.fill" : "circle.fill") }
                     }
+                    .tint(Palette.color(c))
                 }
-                .padding(.leading, 22)
+            } label: {
+                Circle().fill(Palette.color(label.color)).frame(width: 16, height: 16)
+                    .overlay(Circle().stroke(Theme.line, lineWidth: 0.5))
+            }
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Color: \(label.color)")
+            TextField("Name", text: $name)
+                #if os(macOS)
+                .textFieldStyle(.roundedBorder)
+                #endif
+                .focused($focused)
+                .onSubmit(commit)
+                .onChange(of: focused) { _, on in if !on { commit() } }
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            Text("#" + label.id).font(.subheadline.monospaced()).foregroundStyle(Theme.muted).lineLimit(1)
+            Button(role: .destructive) { confirming = true } label: {
+                Image(systemName: "trash")
+            }
+            .buttonStyle(.borderless)
+            .help("Delete label")
+            .accessibilityLabel("Delete \(label.name)")
+            .confirmationDialog("Delete the label \"\(label.name)\"?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) { store.removeLabel(label.id) }
+            } message: {
+                Text("It comes off every task that has it. This can't be undone.")
             }
         }
         .onAppear { name = label.name }
+        .onDisappear(perform: commit)
     }
-    private func commit() {
-        let n = name.trimmingCharacters(in: .whitespaces)
-        guard !n.isEmpty, n != label.name else { return }
-        var s = Store.shared.settings
-        if let i = s.labels.firstIndex(where: { $0.id == label.id }) { s.labels[i].name = n; Store.shared.saveSettings(s) }
+
+    private func commit() { store.renameLabel(label.id, name) }
+}
+
+extension View {
+    /// The New Label prompt. `onCreate` gets the new label's id (to put it on a task).
+    func newLabelPrompt(isPresented: Binding<Bool>, onCreate: @escaping (String) -> Void) -> some View {
+        modifier(NewLabelPrompt(isPresented: isPresented, onCreate: onCreate))
     }
-    private func set(color: String) {
-        var s = Store.shared.settings
-        if let i = s.labels.firstIndex(where: { $0.id == label.id }) { s.labels[i].color = color; Store.shared.saveSettings(s) }
-        picking = false
+}
+
+struct NewLabelPrompt: ViewModifier {
+    @Binding var isPresented: Bool
+    let onCreate: (String) -> Void
+    @State private var name = ""
+    func body(content: Content) -> some View {
+        content.alert("New Label", isPresented: $isPresented) {
+            TextField("Name", text: $name)
+            Button("Cancel", role: .cancel) { name = "" }
+            Button("Add") {
+                if let id = Store.shared.createLabel(name) { onCreate(id) }
+                name = ""
+            }
+        } message: {
+            Text("Then type #name at the end of any task to use it.")
+        }
     }
 }

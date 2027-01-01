@@ -73,7 +73,7 @@ func addButton(_ suffix: String = "") -> some ToolbarContent {
 
 struct ListsIndex: View {
     @ObservedObject private var store = Store.shared
-    @State private var showLabels = false
+    @ObservedObject private var ui = UIState.shared
 
     var body: some View {
         let board = store.board
@@ -96,7 +96,8 @@ struct ListsIndex: View {
                         .badge(store.open.filter { $0.meta.labels.contains(l.id) }.count)
                     }
                 }
-                Button("Edit Labels…") { showLabels = true }
+                Button { ui.newLabelFor = "" } label: { Label("New Label…", systemImage: "plus") }
+                Button { ui.showLabels = true } label: { Label("Edit Labels…", systemImage: "pencil") }
             }
         }
         .navigationTitle("Lists")
@@ -114,7 +115,6 @@ struct ListsIndex: View {
                 EmptyView()
             }
         }
-        .sheet(isPresented: $showLabels) { NavigationStack { LabelsView().padding(.top, 4) }.presentationDetents([.medium, .large]) }
     }
 }
 
@@ -147,6 +147,7 @@ struct NewTaskSheet: View {
     @State private var stretch = false
     @State private var labels: Set<String> = []
     @State private var repeatUnit: String? = nil
+    @State private var newLabel = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -186,22 +187,22 @@ struct NewTaskSheet: View {
                         }
                     }
                 }
-                if !store.allLabels.isEmpty {
-                    Section("Labels") {
-                        ForEach(store.allLabels) { l in
-                            Button { if labels.contains(l.id) { labels.remove(l.id) } else { labels.insert(l.id) } } label: {
-                                HStack {
-                                    Image(systemName: "circle.fill").foregroundStyle(Palette.color(l.color)).imageScale(.small)
-                                    Text(l.name).foregroundStyle(Theme.ink)
-                                    Spacer()
-                                    if labels.contains(l.id) || p.labels.contains(l.id) { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
-                                }
+                Section("Labels") {
+                    ForEach(store.allLabels) { l in
+                        Button { if labels.contains(l.id) { labels.remove(l.id) } else { labels.insert(l.id) } } label: {
+                            HStack {
+                                Image(systemName: "circle.fill").foregroundStyle(Palette.color(l.color)).imageScale(.small)
+                                Text(l.name).foregroundStyle(Theme.ink)
+                                Spacer()
+                                if labels.contains(l.id) || p.labels.contains(l.id) { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
                             }
-                            .accessibilityAddTraits(labels.contains(l.id) ? .isSelected : [])
                         }
+                        .accessibilityAddTraits(labels.contains(l.id) ? .isSelected : [])
                     }
+                    Button("New Label…") { newLabel = true }
                 }
             }
+            .newLabelPrompt(isPresented: $newLabel) { labels.insert($0) }
             .navigationTitle("New Task")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

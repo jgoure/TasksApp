@@ -26,6 +26,10 @@ final class UIState: ObservableObject {
     @Published var datePick: String? = nil
     @Published var subFor: String? = nil
     @Published var showNewTask = false
+    /// The label editor sheet.
+    @Published var showLabels = false
+    /// The New Label prompt: the task to put the new label on ("" for none), or nil when closed.
+    @Published var newLabelFor: String? = nil
     /// Presets the New Task sheet: " /owe" on a list's page, " #insurance" on a label's.
     @Published var newTaskSuffix = ""
     /// The task whose details sheet is open (iPhone).
@@ -360,9 +364,13 @@ enum TaskMenuModel {
                 if t.repeatRule != nil { out.append(act("Skip to Next Time") { store.skip(t.id) }) }
                 out.append(.divider)
             }
-            out.append(.submenu(title: "Labels", children: number(store.allLabels.map { l in
+            var labelItems: [MenuNode.Kind] = store.allLabels.map { l in
                 act(l.name, checked: t.meta.labels.contains(l.id)) { store.toggleLabel(t.id, l.id) }
-            })))
+            }
+            if !labelItems.isEmpty { labelItems.append(.divider) }
+            labelItems.append(act("New Label…") { ui.newLabelFor = t.id })
+            labelItems.append(act("Edit Labels…") { ui.showLabels = true })
+            out.append(.submenu(title: "Labels", children: number(labelItems)))
             if t.meta.parent == nil {
                 var rep: [MenuNode.Kind] = ["daily", "weekly", "monthly"].map { u in
                     act(u.capitalized, checked: t.repeatRule?.unit == u) { store.setRepeat(t.id, u) }

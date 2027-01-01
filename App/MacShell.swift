@@ -97,7 +97,7 @@ struct Sidebar: View {
                     .tag(Route.list(l.list.id))
                 }
             }
-            Section("Labels") {
+            Section {
                 ForEach(store.allLabels) { l in
                     DropRow(route: .label(l.id), perform: { Drops.label($0, l.id) }) {
                         Label {
@@ -107,9 +107,30 @@ struct Sidebar: View {
                         }
                     }
                     .tag(Route.label(l.id))
+                    .contextMenu {
+                        Menu("Color") {
+                            ForEach(Palette.names, id: \.self) { c in
+                                Button { store.setLabelColor(l.id, c) } label: {
+                                    if c == l.color { Label(c.capitalized, systemImage: "checkmark") } else { Text(c.capitalized) }
+                                }
+                            }
+                        }
+                        Button("Edit Labels…") { ui.showLabels = true }
+                    }
                 }
-                SettingsLink { Label("Edit Labels…", systemImage: "pencil").foregroundStyle(Theme.muted) }
-                    .buttonStyle(.plain)
+                Button { ui.showLabels = true } label: {
+                    Label("Edit Labels…", systemImage: "pencil").foregroundStyle(Theme.muted)
+                }
+                .buttonStyle(.plain)
+            } header: {
+                HStack {
+                    Text("Labels")
+                    Spacer()
+                    Button { ui.newLabelFor = "" } label: { Image(systemName: "plus") }
+                        .buttonStyle(.plain)
+                        .help("New label")
+                        .accessibilityLabel("New label")
+                }
             }
         }
         .listStyle(.sidebar)

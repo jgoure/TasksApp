@@ -629,6 +629,41 @@ final class Store: ObservableObject {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    /// Adds a label definition with the next unused color. Returns its id (an existing one if the name is taken).
+    @discardableResult
+    func createLabel(_ name: String) -> String? {
+        let n = name.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        let id = AppSettings.slug(n)
+        guard !id.isEmpty else { return nil }
+        if settings.labels.contains(where: { $0.id == id }) { return id }
+        var s = settings
+        let used = Set(s.labels.map(\.color))
+        s.labels.append(LabelDef(id: id, name: n, color: Palette.names.first { !used.contains($0) } ?? "blue"))
+        saveSettings(s)
+        return id
+    }
+
+    /// Renames a label (its #id stays, so tasks keep it). A label only found on tasks gets defined here.
+    func renameLabel(_ id: String, _ name: String) {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty else { return }
+        var s = settings
+        if let i = s.labels.firstIndex(where: { $0.id == id }) {
+            guard s.labels[i].name != n else { return }
+            s.labels[i].name = n
+        } else {
+            s.labels.append(LabelDef(id: id, name: n, color: settings.label(id).color))
+        }
+        saveSettings(s)
+    }
+
+    func setLabelColor(_ id: String, _ color: String) {
+        var s = settings
+        if let i = s.labels.firstIndex(where: { $0.id == id }) { s.labels[i].color = color }
+        else { s.labels.append(LabelDef(id: id, name: settings.label(id).name, color: color)) }
+        saveSettings(s)
+    }
+
     /// Removes a label definition and takes it off every open task.
     func removeLabel(_ id: String) {
         var s = settings
