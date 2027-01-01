@@ -35,9 +35,7 @@ struct TasksApp: App {
             .menuBarExtraStyle(.window)
         #else
         WindowGroup {
-            NavigationStack { WeekView().navigationTitle("Tasks") }
-                .appChrome()
-                .onOpenURL { url in if url.host == "add" { UIState.shared.focusAdd += 1 } }
+            PhoneShell()
         }
         #endif
     }

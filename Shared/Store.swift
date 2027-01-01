@@ -389,7 +389,12 @@ final class Store: ObservableObject {
     }
 
     func addText(_ text: String) -> TaskItem? {
-        let p = QuickParser.parse(text, settings: settings, today: today)
+        addParsed(QuickParser.parse(text, settings: settings, today: today))
+    }
+
+    /// Adds a task and says where it went, with Undo.
+    @discardableResult
+    func addParsed(_ p: Parsed) -> TaskItem? {
         guard let t = add(p) else { return nil }
         say("Added · " + QuickParser.describe(p, settings: settings, today: today)) { [weak self] in self?.remove([t.id]) }
         return t

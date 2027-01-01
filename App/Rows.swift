@@ -19,6 +19,10 @@ final class UIState: ObservableObject {
     @Published var datePick: String? = nil
     @Published var subFor: String? = nil
     @Published var showNewTask = false
+    /// Presets the New Task sheet: " /owe" on a list's page, " #insurance" on a label's.
+    @Published var newTaskSuffix = ""
+    /// The task whose details sheet is open (iPhone).
+    @Published var detail: String? = nil
     @Published var focusAdd = 0   // bump to put the cursor in the add box
 }
 
@@ -135,12 +139,19 @@ struct TaskRow: View {
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture {
-            guard !plain, !t.done else { return }
+            guard !plain else { return }
+            #if os(iOS)
+            ui.detail = t.id
+            #else
+            guard !t.done else { return }
             if ui.sel == t.id { ui.renaming = t.id } else { ui.renaming = nil; ui.sel = t.id }
+            #endif
         }
         #if os(macOS)
         // On iPhone a long press is for dragging; the … button opens the menu there.
         .contextMenu { TaskMenu(t: t) }
+        #else
+        .modifier(TwoStageSwipe(t: t, enabled: !plain))
         #endif
 
         if plain || t.done || indent {
@@ -217,7 +228,11 @@ struct TaskMenu: View {
                 }
                 Button("Add subtask") { ui.subFor = t.id }
             }
+            #if os(iOS)
+            Button("Details…") { ui.detail = t.id }
+            #else
             Button("Rename") { ui.sel = t.id; ui.renaming = t.id }
+            #endif
             Divider()
         } else {
             Button("Mark not done") { store.toggleDone(t.id) }
