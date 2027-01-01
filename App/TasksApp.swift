@@ -10,23 +10,34 @@ struct TasksApp: App {
     var body: some Scene {
         #if os(macOS)
         Window("Tasks", id: "main") {
-            MainView()
+            MacShell()
                 .frame(minWidth: 270, minHeight: 300)
                 .background(WindowChrome())
-                .ignoresSafeArea(.container, edges: .top)
         }
-        .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 370, height: 680)
+        .defaultSize(width: 660, height: 720)
+        .windowToolbarStyle(.unified(showsTitle: true))
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("Quick Add") { QuickAddPanel.shared.show() }.keyboardShortcut("n")
+                Button("New Task") { MacWindow.show(); Act.newTask() }.keyboardShortcut("n")
+                Button("Quick Add") { QuickAddPanel.shared.show() }.keyboardShortcut("n", modifiers: [.command, .shift])
             }
+            SidebarCommands()
+            CommandMenu("Task") { TaskMenuCommands() }
+        }
+        Settings {
+            TabView {
+                LabelsView(embedded: true)
+                    .tabItem { Label("Labels", systemImage: "tag") }
+            }
+            .frame(width: 440)
         }
         MenuBarExtra("Tasks", systemImage: "checklist") { MenuBarView() }
             .menuBarExtraStyle(.window)
         #else
         WindowGroup {
-            MainView().onOpenURL { url in if url.host == "add" { UIState.shared.focusAdd += 1 } }
+            NavigationStack { WeekView().navigationTitle("Tasks") }
+                .appChrome()
+                .onOpenURL { url in if url.host == "add" { UIState.shared.focusAdd += 1 } }
         }
         #endif
     }

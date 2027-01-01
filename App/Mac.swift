@@ -19,9 +19,9 @@ struct WindowChrome: NSViewRepresentable {
         DispatchQueue.main.async {
             guard let w = v.window else { return }
             MacWindow.main = w
-            w.titlebarAppearsTransparent = true
             w.isReleasedWhenClosed = false
-            w.setFrameAutosaveName("TasksMain")
+            // A new name so the wider window (with its sidebar) starts at its default size once.
+            w.setFrameAutosaveName("TasksWindow")
             MacWindow.apply(pinned: UserDefaults.standard.bool(forKey: "pinned"))
         }
         return v

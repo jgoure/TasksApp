@@ -3,6 +3,8 @@ import SwiftUI
 /// Everything finished, one section per day, oldest at the top. Opens at the bottom (newest).
 /// Days in the past week start open; older days start collapsed.
 struct HistoryView: View {
+    /// Shown as a page (Mac sidebar, iPhone tab) rather than a sheet: no title row or Done button.
+    var embedded = false
     @ObservedObject private var store = Store.shared
     @Environment(\.dismiss) private var dismiss
     /// Days whose open/closed state the user flipped from the default.
@@ -25,12 +27,12 @@ struct HistoryView: View {
         let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("History").font(.title3.weight(.bold))
-                Text("\(all.reduce(0) { $0 + $1.items.count }) \(searching ? "found" : "done")").font(.subheadline).foregroundStyle(Theme.faint)
+                if !embedded { Text("Done").font(.title3.weight(.bold)) }
+                Text("\(all.reduce(0) { $0 + $1.items.count }) \(searching ? "found" : "finished")").font(.subheadline).foregroundStyle(Theme.muted)
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                if !embedded { Button("Close") { dismiss() }.keyboardShortcut(.defaultAction) }
             }
-            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
+            .padding(.horizontal, 16).padding(.top, embedded ? 8 : 14).padding(.bottom, 8)
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.subheadline).foregroundStyle(Theme.faint)
                 TextField("Search everything you've finished", text: $query).textFieldStyle(.plain).font(.callout)
@@ -64,7 +66,7 @@ struct HistoryView: View {
         .background(Theme.bg)
         .foregroundStyle(Theme.ink)
         #if os(macOS)
-        .frame(minWidth: 360, idealWidth: 420, minHeight: 420, idealHeight: 640)
+        .frame(minWidth: embedded ? nil : 360, idealWidth: embedded ? nil : 420, minHeight: embedded ? nil : 420, idealHeight: embedded ? nil : 640)
         #endif
     }
 

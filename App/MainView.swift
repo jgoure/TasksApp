@@ -50,110 +50,47 @@ func weekRange(_ monday: Day) -> String {
     return Days.fmt(monday, "MMM d") + " – " + Days.fmt(end, sameMonth ? "d" : "MMM d")
 }
 
-struct MainView: View {
+/// The one-page week: left over, today and its stretch part, the next six days, later weeks and the undated lists.
+struct WeekView: View {
+    /// The iPhone shows the undated lists in their own tab.
+    var showLists = true
+    /// The Mac keeps the add box at the top; the iPhone uses the New Task sheet.
+    var showAddBar = true
     @ObservedObject private var store = Store.shared
     @ObservedObject private var ui = UIState.shared
-    @State private var showLabels = false
-    @State private var showHistory = false
     @State private var stretchTargeted = false
-    @FocusState private var listFocused: Bool
-    #if os(macOS)
-    @AppStorage("pinned") private var pinned = false
-    #endif
 
     var body: some View {
         let board = store.board
         VStack(spacing: 0) {
-            header
-            if store.access == .denied {
-                denied
-            } else {
-                QuickAddBar().padding(.horizontal, 12).padding(.bottom, 6)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        history(board)
-                        if !board.leftover.isEmpty { review(board) }
-                        todaySection(board)
-                        ForEach(board.days, id: \.day) { d in
-                            SectionBox(title: Days.fmt(d.day, "EEEE"), sub: Days.fmt(d.day, "MMM d"), drop: .date(d.day, stretch: false), compact: d.items.isEmpty) {
-                                rows(d.items, board)
-                            }
+            if showAddBar { QuickAddBar().padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 6) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    history(board)
+                    if !board.leftover.isEmpty { review(board) }
+                    todaySection(board)
+                    ForEach(board.days, id: \.day) { d in
+                        SectionBox(title: Days.fmt(d.day, "EEEE"), sub: Days.fmt(d.day, "MMM d"), drop: .date(d.day, stretch: false), compact: d.items.isEmpty) {
+                            rows(d.items, board)
                         }
-                        if !board.later.isEmpty {
-                            groupHeader("Later")
-                            ForEach(board.later, id: \.week) { w in
-                                SectionBox(title: weekRange(w.week)) { rows(w.items, board, showDay: true, droppable: false) }
-                            }
+                    }
+                    if !board.later.isEmpty {
+                        groupHeader("Later")
+                        ForEach(board.later, id: \.week) { w in
+                            SectionBox(title: weekRange(w.week)) { rows(w.items, board, showDay: true, droppable: false) }
                         }
+                    }
+                    if showLists {
                         groupHeader("No Date")
                         ForEach(board.lists, id: \.list.id) { l in
                             SectionBox(title: l.list.name, drop: .list(l.list.id), compact: l.items.isEmpty) { rows(l.items, board) }
                         }
                     }
-                    .padding(.horizontal, 6).padding(.bottom, 60)
                 }
-                .focusable()
-                .focusEffectDisabled()
-                .focused($listFocused)
-                .onKeyPress(phases: .down) { key($0, board) }
+                .padding(.horizontal, 6).padding(.bottom, 60)
             }
+            .taskKeys(board.flatIDs)
         }
-        .background(Theme.bg)
-        .foregroundStyle(Theme.ink)
-        .overlay(alignment: .bottom) {
-            if let t = store.toast { ToastView(toast: t).transition(.move(edge: .bottom).combined(with: .opacity)).id(t.id) }
-        }
-        .animation(.easeOut(duration: 0.18), value: store.toast?.id)
-        .onChange(of: ui.sel) { _, s in if s != nil && ui.renaming == nil { listFocused = true } }
-        .onChange(of: ui.renaming) { _, r in if r == nil && ui.sel != nil { listFocused = true } }
-        .sheet(isPresented: $showLabels) { LabelsView() }
-        .sheet(isPresented: $showHistory) { HistoryView() }
-        .sheet(isPresented: Binding(get: { ui.datePick != nil }, set: { if !$0 { ui.datePick = nil } })) {
-            if let id = ui.datePick { DateSheet(id: id) }
-        }
-        .task { await store.start() }
-    }
-
-    // MARK: Header
-
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("Tasks").font(.title2.weight(.bold))
-            Text(Days.fmt(store.today, "EEE, MMM d")).font(.callout).foregroundStyle(Theme.muted)
-            Spacer()
-            #if os(macOS)
-            Button { pinned.toggle(); MacWindow.apply(pinned: pinned) } label: {
-                Image(systemName: pinned ? "pin.fill" : "pin").font(.subheadline).foregroundStyle(pinned ? Theme.accent : Theme.muted)
-            }
-            .buttonStyle(.plain).help(pinned ? "Stop keeping this window on top" : "Keep this window on top")
-            #endif
-            Button("Labels") { showLabels = true }
-                .buttonStyle(.plain).font(.callout.weight(.medium)).foregroundStyle(Theme.muted)
-        }
-        #if os(macOS)
-        .padding(.leading, 78).padding(.trailing, 12).padding(.top, 7).padding(.bottom, 9)
-        #else
-        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 8)
-        #endif
-    }
-
-    private var denied: some View {
-        VStack(spacing: 10) {
-            Spacer()
-            Text("Tasks needs access to Reminders").font(.title3.weight(.bold))
-            Text("Your tasks live in the \"Tasks\" list in Reminders. Turn on access for Tasks under Privacy & Security → Reminders, then come back.")
-                .font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            #if os(macOS)
-            Button("Open Privacy Settings") {
-                if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders") { NSWorkspace.shared.open(u) }
-            }
-            #else
-            Button("Open Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
-            #endif
-            Button("Try again") { Task { await store.reload() } }.buttonStyle(.plain).font(.callout).foregroundStyle(Theme.accent)
-            Spacer()
-        }
-        .padding(24)
     }
 
     // MARK: Sections
@@ -164,12 +101,8 @@ struct MainView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    @ViewBuilder private func rows(_ items: [TaskItem], _ board: Board, showDay: Bool = false, droppable: Bool = true) -> some View {
-        ForEach(items) { t in
-            TaskRow(t: t, showDay: showDay, droppable: droppable)
-            ForEach(board.children[t.id] ?? []) { k in TaskRow(t: k, indent: true) }
-            if ui.subFor == t.id { SubtaskField(parent: t.id) }
-        }
+    private func rows(_ items: [TaskItem], _ board: Board, showDay: Bool = false, droppable: Bool = true) -> some View {
+        RowGroup(items: items, board: board, showDay: showDay, droppable: droppable)
     }
 
     @ViewBuilder private func todaySection(_ board: Board) -> some View {
@@ -252,42 +185,9 @@ struct MainView: View {
             }
         }
         // Earlier days and search both live on the History screen.
-        Button(dd.count > 1 ? "Earlier days" : "Search history") { showHistory = true }
-            .buttonStyle(.plain).font(.subheadline).foregroundStyle(Theme.muted)
+        Button(dd.count > 1 ? "Earlier Days" : "All Done") { ui.route = .done }
+            .buttonStyle(.borderless).font(.subheadline)
             .padding(.leading, 9)
-    }
-
-    // MARK: Keyboard
-
-    private func key(_ p: KeyPress, _ board: Board) -> KeyPress.Result {
-        guard ui.renaming == nil, ui.subFor == nil, p.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
-        let ids = board.flatIDs
-        let idx = ui.sel.flatMap { ids.firstIndex(of: $0) }
-        if p.key == .downArrow { ui.sel = ids.isEmpty ? nil : ids[min((idx ?? -1) + 1, ids.count - 1)]; return .handled }
-        if p.key == .upArrow { ui.sel = ids.isEmpty ? nil : ids[max((idx ?? ids.count) - 1, 0)]; return .handled }
-        if p.key == .escape { ui.sel = nil; return .handled }
-        guard let id = ui.sel, let i = idx, let t = store.item(id), !t.done else { return .ignored }
-        // After the task moves away, select the one that takes its place.
-        let neighbor = i + 1 < ids.count ? ids[i + 1] : (i > 0 ? ids[i - 1] : nil)
-        let top = t.meta.parent == nil
-        switch p.key {
-        case .space: store.toggleDone(id); ui.sel = neighbor; return .handled
-        case .return: ui.renaming = id; return .handled
-        case .delete, .deleteForward: store.delete(id); ui.sel = neighbor; return .handled
-        default: break
-        }
-        switch p.characters.lowercased() {
-        case "x": store.toggleDone(id); ui.sel = neighbor
-        case "t" where top: store.move(id, to: .date(board.today, stretch: false)); if store.effectiveDay(t) != board.today { ui.sel = neighbor }
-        case "m" where top: store.move(id, to: .date(Days.add(board.today, 1), stretch: false)); ui.sel = neighbor
-        case "n" where top: store.move(id, to: .date(Days.nextMonday(after: board.today), stretch: false)); ui.sel = neighbor
-        case "u" where top:
-            let l = t.meta.list.flatMap { id in store.settings.lists.first { $0.id == id }?.id } ?? store.settings.lists.first?.id ?? "someday"
-            store.move(id, to: .list(l)); if t.due != nil { ui.sel = neighbor }
-        case "s" where top: store.toggleStretch(id)
-        default: return .ignored
-        }
-        return .handled
     }
 }
 
@@ -317,15 +217,19 @@ struct DateSheet: View {
 }
 
 struct LabelsView: View {
+    /// In the Mac's Settings window: no title row or Done button.
+    var embedded = false
     @ObservedObject private var store = Store.shared
     @Environment(\.dismiss) private var dismiss
     @State private var newName = ""
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Labels").font(.title3.weight(.bold))
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            if !embedded {
+                HStack {
+                    Text("Labels").font(.title3.weight(.bold))
+                    Spacer()
+                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                }
             }
             ForEach(store.settings.labels) { l in LabelRow(label: l).id(l.id + l.color) }
             HStack(spacing: 6) {

@@ -1,12 +1,24 @@
 import SwiftUI
 
+/// A page of the app: the sidebar on the Mac, the tabs on iPhone.
+enum Route: Hashable {
+    case week, done, list(String), label(String)
+}
+
 @MainActor
 final class UIState: ObservableObject {
     static let shared = UIState()
+    @Published var route: Route? = .week
+    @Published var search = ""
+    /// True while the task list (not a text field) has keyboard focus, so single-key commands are safe.
+    @Published var listFocused = false
+    /// Open tasks top to bottom on the page showing, for the keyboard and for picking the next selection.
+    var order: [String] = []
     @Published var sel: String? = nil
     @Published var renaming: String? = nil
     @Published var datePick: String? = nil
     @Published var subFor: String? = nil
+    @Published var showNewTask = false
     @Published var focusAdd = 0   // bump to put the cursor in the add box
 }
 
@@ -18,6 +30,29 @@ extension View {
         #else
         self.menuIndicator(.hidden)
         #endif
+    }
+}
+
+/// Top-level rows with their subtasks under them, and the subtask field when one is being added.
+struct RowGroup: View {
+    let items: [TaskItem]
+    let board: Board
+    var showDay = false
+    var droppable = true
+    @ObservedObject private var ui = UIState.shared
+    var body: some View {
+        ForEach(items) { t in
+            TaskRow(t: t, showDay: showDay, droppable: droppable)
+            ForEach(board.children[t.id] ?? []) { k in TaskRow(t: k, indent: true) }
+            if ui.subFor == t.id { SubtaskField(parent: t.id) }
+        }
+    }
+}
+
+extension Board {
+    /// The open rows of these tasks, subtasks included, top to bottom.
+    func ids(_ items: [TaskItem]) -> [String] {
+        items.flatMap { t in [t.id] + (children[t.id] ?? []).filter { !$0.done }.map(\.id) }
     }
 }
 
@@ -192,6 +227,8 @@ struct TaskMenu: View {
 }
 
 struct QuickAddBar: View {
+    /// Added to what's typed, e.g. " /owe" on a list's page or " #insurance" on a label's page.
+    var suffix = ""
     var autoFocus = false
     var showHint = true
     var onAdded: (() -> Void)? = nil
@@ -226,15 +263,20 @@ struct QuickAddBar: View {
         .onAppear { if autoFocus { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focused = true } } }
     }
 
+    private func full(_ v: String) -> String {
+        if suffix.isEmpty || (suffix.hasPrefix(" /") && v.contains("/")) { return v }
+        return v + suffix
+    }
+
     private var hint: String {
         let v = text.trimmingCharacters(in: .whitespaces)
         if v.isEmpty { return "Try: Apply: MoeGo fri · Call Alex /owe · Read IRA guide ~ · #\(store.settings.labels.last?.id ?? "label") · every sun" }
-        return "→ " + QuickParser.describe(QuickParser.parse(v, settings: store.settings, today: store.today), settings: store.settings, today: store.today)
+        return "→ " + QuickParser.describe(QuickParser.parse(full(v), settings: store.settings, today: store.today), settings: store.settings, today: store.today)
     }
 
     private func submit() {
         let v = text.trimmingCharacters(in: .whitespaces)
-        guard !v.isEmpty, store.addText(v) != nil else { return }
+        guard !v.isEmpty, store.addText(full(v)) != nil else { return }
         text = ""
         onAdded?()
     }
