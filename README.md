@@ -56,3 +56,7 @@ Phrases must include the app name ("Tasks"); Apple requires it for any app that 
 - Finish: "Finish [task] in Tasks", or "Finish a task in Tasks" and Siri asks which.
 - Move: "Move [task] in Tasks" → "To which day?" → "Friday".
 - Control Center and Lock Screen: an Add Task button (iOS 18).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
